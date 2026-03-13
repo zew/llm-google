@@ -1,9 +1,7 @@
 """
 
-Nano Banana is not compatible with chat completion API  `generate_content_stream`. 
-    It requires `client.models.generate_images` endpoint.
-    It returns `GeneratedImage` objects containing raw image bytes. 
-    
+Nano Banana requires `client.models.generate_images` endpoint.
+    It returns `GeneratedImage` objects containing raw image bytes.     
     `genImg` routes to Nano Banana 
 
 """
@@ -71,7 +69,7 @@ def genCC(fileSeq, context="coding.md", isImg=False, isGenImg=False):
 
           Response images:
           Gemini text-generation models (like gemini-2.5-pro) do not output images in the text stream.
-          To generate images, use Nano Banana (e.g., gemini-3.1-flash-image-preview) via a separate API call (client.models.generate_images).
+          To generate images, use Nano Banana via a separate API call (client.models.generate_images).
       """
       if isImg:
         try:
@@ -161,8 +159,11 @@ def genCC(fileSeq, context="coding.md", isImg=False, isGenImg=False):
     print("Generating image with Nano Banana...")
     try:
       imgPrompt = fileSeq[-1].read_text().strip()
-      imgMdl = "gemini-3.1-flash-image-preview"
       
+      # gemini-3.1-flash-image-preview returned 404. 
+      # Using the Generally Available (GA) Nano Banana model.
+      # Fallback for Vertex AI if this fails: "imagen-3.0-generate-002"
+      imgMdl = "gemini-2.5-flash-image"      
       imgCfg = types.GenerateImagesConfig(
           number_of_images=1,
           output_mime_type="image/png",
@@ -248,7 +249,6 @@ def genCC(fileSeq, context="coding.md", isImg=False, isGenImg=False):
   with (inpPth / nextRsp ).open("w", encoding="utf-8") as f:
     f.write(rsp)
 
-
   return rsp
 
 
@@ -312,4 +312,4 @@ try:
   memoFile.write_text("")
 except Exception as exc:
   stackTrace(exc)
-
+  print(exc)
