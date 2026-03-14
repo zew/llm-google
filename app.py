@@ -10,10 +10,13 @@ from   google.genai import types
 
 from   lib.util       import stackTrace
 from   lib.filesystem import recentMdFiles, createNewReq, buildSlug
+from   lib.nanobanana import imageModel
 
 
+if False:
+  imageModel("character-map.jpg")
+  sys.exit(-1)
 
-   
 
 inpPth, fSeq, nextReq, nextRsp = recentMdFiles()
 
@@ -143,7 +146,7 @@ def genCC(fileSeq, context="coding.md"):
        gemini-3-flash                       (Preview): Complex multimodal understanding, strong coding.
        gemini-3.1-flash-lite                (Preview): Cost-efficient, fast, high-volume.
 
-       gemini-2.5-pro, gemini-2.5-flash, gemini-2.5-flash-lite, gemini-2.0-flash.
+       gemini-2.5-pro, gemini-2.5-flash, gemini-2.5-flash-lite
   """
 
   mdl = "gemini-3.1-pro-preview"
