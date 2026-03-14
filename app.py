@@ -152,6 +152,10 @@ def genCC(fileSeq, context="coding.md"):
     types.Tool(google_search=types.GoogleSearch()),
   ]
 
+
+  #  gemini-3.1-pro-preview   0.0  -  2.0
+  #  coding:           0.0 - 0.1
+  #  creative work -   >0.7+
   if context == "coding.md":
     modelTemp = 0.05
   else:
@@ -165,9 +169,6 @@ def genCC(fileSeq, context="coding.md"):
       thinking_level="HIGH",
     ),
 
-    #  gemini-3.1-pro-preview   0.0  -  2.0
-    #  coding:           0.0 - 0.1
-    #  creative work -   >0.7+
     temperature = modelTemp,
     top_p = 0.95,
     # strictest output
