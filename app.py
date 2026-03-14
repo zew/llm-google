@@ -1,14 +1,6 @@
-"""
-
-Nano Banana requires `client.models.generate_images` endpoint.
-    It returns `GeneratedImage` objects containing raw image bytes.     
-    `genImg` routes to Nano Banana 
-
-"""
 import os
-import sys
 import re
-import subprocess
+import argparse
 
 from   pathlib import Path
 from   datetime import datetime
@@ -17,14 +9,17 @@ from   google import genai
 from   google.genai import types
 
 
-from   lib.filesystem import recentMdFiles
 from   lib.util       import stackTrace
+from   lib.filesystem import recentMdFiles, createNewReq
 
+
+
+   
 
 inpPth, fSeq, nextReq, nextRsp = recentMdFiles()
 
 
-def genCC(fileSeq, context="coding.md", isImg=False, isGenImg=False):
+def genCC(fileSeq, context="coding.md", isImg=False):
 
   contextCnt = Path(f"contexts/{context}").read_text()
   dbg = contextCnt.replace('\n', ' ',-1)[:144]
@@ -62,6 +57,19 @@ def genCC(fileSeq, context="coding.md", isImg=False, isGenImg=False):
         ),
       ]
 
+      try:
+        for idx1, pyFile in enumerate(inpPth.rglob("*.py")):
+          pyText = pyFile.read_text()
+          relPath = pyFile.relative_to(inpPth)
+          partsList.append(
+            types.Part.from_text(
+                text=f"File {relPath}:\n```python\n{pyText}\n```\n"
+            )
+          )
+          print(f"Attached python file: {relPath}")
+      except Exception as exc:
+        stackTrace(exc)
+
       """
           Reference uploaded images in  reqXX.md prompt,
           by natural language  "In the first image...",
@@ -69,7 +77,6 @@ def genCC(fileSeq, context="coding.md", isImg=False, isGenImg=False):
 
           Response images:
           Gemini text-generation models (like gemini-2.5-pro) do not output images in the text stream.
-          To generate images, use Nano Banana via a separate API call (client.models.generate_images).
       """
       if isImg:
         try:
@@ -93,7 +100,6 @@ def genCC(fileSeq, context="coding.md", isImg=False, isGenImg=False):
       el =  types.Content(
         role="user",
         parts=partsList
-
       )
 
 
@@ -117,32 +123,7 @@ def genCC(fileSeq, context="coding.md", isImg=False, isGenImg=False):
 
     # create next resquest markdown and open in editor
     if (len(cnts)%2) == 0:
-      validReq = False
-      newReq = inpPth / nextReq
-      if newReq.exists():
-        nt = newReq.read_text()
-        if len(nt) < 8:
-          pass
-        else:
-          validReq = True
-      else:
-          validReq = False
-      if not validReq:
-        print(f"\nlast response already given - creating empty new req {nextReq}")
-        newReq.write_text("")
-        vsCodeExe = Path(r"C:\Users\pbu\AppData\Local\Programs\Microsoft VS Code\Code.exe")
-        try:
-          subprocess.run(
-              [
-                  str(vsCodeExe),
-                  str(newReq)
-              ]
-          )
-        except Exception as exc:
-          stackTrace(exc)
-          print(f"wanted to open vs code with file {newReq}")
-          print(exc)
-        os._exit(-1)
+      createNewReq(inpPth, nextReq)
 
 
 
@@ -154,41 +135,6 @@ def genCC(fileSeq, context="coding.md", isImg=False, isGenImg=False):
       api_key=os.environ.get("GOOGLE_CLOUD_API_KEY"),
   )
   print("done")
-
-  if isGenImg:
-    print("Generating image with Nano Banana...")
-    try:
-      imgPrompt = fileSeq[-1].read_text().strip()
-      
-      # gemini-3.1-flash-image-preview returned 404. 
-      # Using the Generally Available (GA) Nano Banana model.
-      # Fallback for Vertex AI if this fails: "imagen-3.0-generate-002"
-      imgMdl = "gemini-2.5-flash-image"      
-      imgCfg = types.GenerateImagesConfig(
-          number_of_images=1,
-          output_mime_type="image/png",
-          aspect_ratio="1:1"
-      )
-      
-      imgRsp = client.models.generate_images(
-          model=imgMdl,
-          prompt=imgPrompt,
-          config=imgCfg
-      )
-      
-      for idx2, genImg in enumerate(imgRsp.generated_images):
-          outImgPth = inpPth / f"generated_{idx2}.png"
-          outImgPth.write_bytes(genImg.image.image_bytes)
-          print(f"Saved generated image to {outImgPth}")
-          
-      rspText = f"Generated {len(imgRsp.generated_images)} images using {imgMdl}."
-      with (inpPth / nextRsp).open("w", encoding="utf-8") as f:
-          f.write(rspText)
-      return rspText
-      
-    except Exception as exc:
-      stackTrace(exc)
-      return str(exc)
 
 
   mdl = "gemini-3.1-pro-preview"
@@ -259,23 +205,23 @@ for idx, sq in enumerate(fSeq):
 print(f" next req name {nextReq} - next resp name is {nextRsp}")
 
 
-isNew    = False
-isImg    = False
-isGenImg = False
-context  = "coding.md"
-argList  = sys.argv
-for idx1, myArg in enumerate(argList):
-    print(f" arg {idx1} {myArg}")
-    if myArg == "new":
-      isNew = True
-    if myArg == "img":
-      isImg = True
-    if myArg == "genImg":
-      isGenImg = True
-    if myArg == "bio":
-      context = "bio.md"
-    if myArg == "bio.md":
-      context = "bio.md"
+parser = argparse.ArgumentParser()
+parser.add_argument("--new", action="store_true")
+parser.add_argument("--context", type=str, default="coding.md")
+args = parser.parse_args()
+
+isNew = args.new
+context = args.context
+
+if not context.endswith(".md"):
+    context += ".md"
+
+isImg = False
+for idx1, child in enumerate(inpPth.iterdir()):
+    if child.is_file() and child.suffix.lower() in [".png", ".jpg", ".jpeg"]:
+        isImg = True
+        break
+
 
 if isNew:
   try:
@@ -284,15 +230,12 @@ if isNew:
 
     nextPth = Path(inpPth).parent / nextCC
     nextPth.mkdir(parents=True, exist_ok=True)
-    nextReq = nextPth / "req1.md"
-    nextReq.write_text("")
-    print(f"Created new directory and file: {nextReq}")
-    os._exit(0)
+    createNewReq(nextPth, "req1.md")
   except Exception as exc:
     stackTrace(exc)
 
 
-rspLast = genCC(fSeq, context, isImg, isGenImg)
+rspLast = genCC(fSeq, context, isImg)
 
 
 
@@ -312,4 +255,3 @@ try:
   memoFile.write_text("")
 except Exception as exc:
   stackTrace(exc)
-  print(exc)
