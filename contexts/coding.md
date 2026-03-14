@@ -38,3 +38,5 @@ and process the exception as follows
         stackTrace(exc)
 
 Dont print(exc) - this done in stackTrace(exc) already
+
+Check for  `os._exit(-1)`  - where it would be better to use  `sys.exit(-1)`

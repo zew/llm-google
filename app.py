@@ -1,16 +1,15 @@
 import os
-import re
+import sys
 import argparse
 
-from   pathlib import Path
-from   datetime import datetime
+from   pathlib  import Path
 
 from   google import genai
 from   google.genai import types
 
 
 from   lib.util       import stackTrace
-from   lib.filesystem import recentMdFiles, createNewReq
+from   lib.filesystem import recentMdFiles, createNewReq, buildSlug
 
 
 
@@ -19,7 +18,7 @@ from   lib.filesystem import recentMdFiles, createNewReq
 inpPth, fSeq, nextReq, nextRsp = recentMdFiles()
 
 
-def genCC(fileSeq, context="coding.md", isImg=False):
+def genCC(fileSeq, context="coding.md"):
 
   contextCnt = Path(f"contexts/{context}").read_text()
   dbg = contextCnt.replace('\n', ' ',-1)[:144]
@@ -66,7 +65,7 @@ def genCC(fileSeq, context="coding.md", isImg=False):
                 text=f"File {relPath}:\n```python\n{pyText}\n```\n"
             )
           )
-          print(f"Attached python file: {relPath}")
+          print(f"\tpython file: {relPath}")
       except Exception as exc:
         stackTrace(exc)
 
@@ -78,21 +77,20 @@ def genCC(fileSeq, context="coding.md", isImg=False):
           Response images:
           Gemini text-generation models (like gemini-2.5-pro) do not output images in the text stream.
       """
-      if isImg:
-        try:
-          for idx1, imgFile in enumerate(inpPth.iterdir()):
-            if imgFile.suffix.lower() in [".png", ".jpg", ".jpeg"]:
-              imgBytes = imgFile.read_bytes()
-              mimeType = "image/png" if imgFile.suffix.lower() == ".png" else "image/jpeg"
-              partsList.append(
-                types.Part.from_bytes(
-                    data=imgBytes,
-                    mime_type=mimeType
-                )
+      try:
+        for idx1, imgFile in enumerate(inpPth.iterdir()):
+          if imgFile.suffix.lower() in [".png", ".jpg", ".jpeg"]:
+            imgBytes = imgFile.read_bytes()
+            mimeType = "image/png" if imgFile.suffix.lower() == ".png" else "image/jpeg"
+            partsList.append(
+              types.Part.from_bytes(
+                  data=imgBytes,
+                  mime_type=mimeType
               )
-              print(f"Attached image: {imgFile.name}")
-        except Exception as exc:
-          stackTrace(exc)
+            )
+            print(f"\timage: {imgFile.name}")
+      except Exception as exc:
+        stackTrace(exc)
 
 
 
@@ -137,13 +135,28 @@ def genCC(fileSeq, context="coding.md", isImg=False):
   print("done")
 
 
+
+  """
+  As of March 2026, the following Gemini models are available for chat completion:
+       gemini-3.1-pro-preview               1M context window, advanced reasoning, coding. Max output tokens: 65,536.
+       gemini-3.1-pro-preview-customtools   specifically for bash and custom tools.
+       gemini-3-flash                       (Preview): Complex multimodal understanding, strong coding.
+       gemini-3.1-flash-lite                (Preview): Cost-efficient, fast, high-volume.
+
+       gemini-2.5-pro, gemini-2.5-flash, gemini-2.5-flash-lite, gemini-2.0-flash.
+  """
+
   mdl = "gemini-3.1-pro-preview"
-  if isImg:
-    mdl = "gemini-2.5-pro"
 
   tools = [
     types.Tool(google_search=types.GoogleSearch()),
   ]
+
+  if context == "coding.md":
+    modelTemp = 0.05
+  else:
+    modelTemp = 0.5
+  print(f"model temperature is {modelTemp}")
 
   cfg = types.GenerateContentConfig(
 
@@ -155,9 +168,9 @@ def genCC(fileSeq, context="coding.md", isImg=False):
     #  gemini-3.1-pro-preview   0.0  -  2.0
     #  coding:           0.0 - 0.1
     #  creative work -   >0.7+
-    temperature = 0.1,
+    temperature = modelTemp,
     top_p = 0.95,
-    # stricest output
+    # strictest output
     # top_p = 1.0,
 
     max_output_tokens = 65535,
@@ -206,21 +219,22 @@ print(f" next req name {nextReq} - next resp name is {nextRsp}")
 
 
 parser = argparse.ArgumentParser()
-parser.add_argument("--new", action="store_true")
+parser.add_argument("--new",     action="store_true")
 parser.add_argument("--context", type=str, default="coding.md")
 args = parser.parse_args()
 
-isNew = args.new
+isNew   = args.new
 context = args.context
+
 
 if not context.endswith(".md"):
     context += ".md"
 
-isImg = False
-for idx1, child in enumerate(inpPth.iterdir()):
-    if child.is_file() and child.suffix.lower() in [".png", ".jpg", ".jpeg"]:
-        isImg = True
-        break
+
+contextPath = Path("contexts") / context
+if not contextPath.exists():
+    print(f"Context file {contextPath} does not exist.")
+    sys.exit(-1)
 
 
 if isNew:
@@ -235,23 +249,9 @@ if isNew:
     stackTrace(exc)
 
 
-rspLast = genCC(fSeq, context, isImg)
+rspLast = genCC(fSeq, context)
 
 
 
 # create slug
-try:
-  req1 = fSeq[0].read_text()
-  words = re.findall(r'\w+', req1.lower())
-  slug = "-".join(words)[:60]  # limit chars
-  slug = re.sub(r'[^a-z0-9\-]', '', slug)  # safe for filenames
-
-  fileStat = fSeq[0].stat()  # file's modification date time
-  dateHour = datetime.fromtimestamp(fileStat.st_mtime).strftime("%Y-%m-%d-%H")
-
-  firstSubdir = fSeq[0].parents[len(fSeq[0].parents)-2]
-  secndSubdir = fSeq[0].parents[len(fSeq[0].parents)-3]
-  memoFile    = firstSubdir / f"{secndSubdir.name}-{dateHour}-{slug}.md"
-  memoFile.write_text("")
-except Exception as exc:
-  stackTrace(exc)
+buildSlug(fSeq[0])
