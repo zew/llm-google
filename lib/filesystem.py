@@ -45,14 +45,22 @@ def createNewReq(inpPth, nextReqName):
         os._exit(-1)
 
 
-def recentMdFiles():
+def recentMdFiles(ccNum=None):
     inpDir = Path("inputs")
 
     pthHighestDir = None
-    for idx1, child in enumerate(inpDir.iterdir()):
-        if child.is_dir():
-            if pthHighestDir is None or child.name > pthHighestDir.name:
-                pthHighestDir = child
+    if ccNum is not None:
+        targetDir = inpDir / f"{ccNum:02d}"
+        if targetDir.is_dir():
+            pthHighestDir = targetDir
+        else:
+            print(f"Directory {targetDir} does not exist.")
+            return None, [], None, None
+    else:
+        for idx1, child in enumerate(inpDir.iterdir()):
+            if child.is_dir():
+                if pthHighestDir is None or child.name > pthHighestDir.name:
+                    pthHighestDir = child
 
     if pthHighestDir is not None:
         mdFiles = []
@@ -79,8 +87,7 @@ def recentMdFiles():
 
     else:
         print("No directories found in", inpDir)
-        return None, [], None
-
+        return None, [], None, None
 
 
 def buildSlugSimple(reqFile):

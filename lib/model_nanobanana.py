@@ -6,7 +6,7 @@ from    google import genai
 from    google.genai import types
 
 
-def imageModel(fns: List[str]):
+def genImg(fns: List[str]):
 
     baseDir = Path.cwd() / "nano-banana"
 
