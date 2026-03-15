@@ -9,13 +9,9 @@ from   google.genai import types
 
 
 from   lib.util       import stackTrace
-from   lib.filesystem import recentMdFiles, createNewReq, buildSlug
+from   lib.filesystem import recentMdFiles, createNewReq, buildSlugExt
 from   lib.nanobanana import imageModel
 
-
-if False:
-  imageModel("character-map.jpg")
-  sys.exit(-1)
 
 
 inpPth, fSeq, nextReq, nextRsp = recentMdFiles()
@@ -141,10 +137,13 @@ def genCC(fileSeq, context="coding.md"):
 
   """
   As of March 2026, the following Gemini models are available for chat completion:
-       gemini-3.1-pro-preview               1M context window, advanced reasoning, coding. Max output tokens: 65,536.
+
+  Flash - cost-effective lightweight model
+
+       gemini-3.1-pro-preview               1M context window, advanced reasoning, coding. 64k output tokens 
+       gemini-3-flash-preview               strong in coding, less reasoning depth, close to pro
+       gemini-3.1-flash-lite-preview        Cost-efficient, fast, high-volume.
        gemini-3.1-pro-preview-customtools   specifically for bash and custom tools.
-       gemini-3-flash                       (Preview): Complex multimodal understanding, strong coding.
-       gemini-3.1-flash-lite                (Preview): Cost-efficient, fast, high-volume.
 
        gemini-2.5-pro, gemini-2.5-flash, gemini-2.5-flash-lite
   """
@@ -223,22 +222,30 @@ print(f" next req name {nextReq} - next resp name is {nextRsp}")
 
 
 parser = argparse.ArgumentParser()
-parser.add_argument("--new",     action="store_true")
-parser.add_argument("--context", type=str, default="coding.md")
+parser.add_argument("--new",        action="store_true")
+parser.add_argument("--context",    type=str, default="coding.md")
+parser.add_argument("--nanobanana", action="store_true")
 args = parser.parse_args()
 
 isNew   = args.new
 context = args.context
+isNanoBanana = args.nanobanana
+
+
+if isNanoBanana:
+  imageModel( ["template.png", "character-map.jpg"])
+  sys.exit(-1)
+
+
 
 
 if not context.endswith(".md"):
     context += ".md"
-
-
 contextPath = Path("contexts") / context
 if not contextPath.exists():
     print(f"Context file {contextPath} does not exist.")
     sys.exit(-1)
+
 
 
 if isNew:
@@ -258,4 +265,4 @@ rspLast = genCC(fSeq, context)
 
 
 # create slug
-buildSlug(fSeq[0])
+buildSlugExt(fSeq[0])

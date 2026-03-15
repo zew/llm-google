@@ -13,49 +13,6 @@ from   lib.util       import stackTrace
 
 
 
-def UNUSED_IGNORE_nanoBananaStuff(client, fileSeq: list, inpPth: Path, nextRsp: Path):
-    """
-        Nano Banana requires `client.models.generate_images` endpoint.
-            It returns `GeneratedImage` objects containing raw image bytes.     
-            `genImg` routes to Nano Banana     
-    """
-    print("Generating image with Nano Banana...")
-    try:
-        imgPrompt = fileSeq[-1].read_text().strip()
-        
-        # gemini-3.1-flash-image-preview returned 404. 
-        # Using the Generally Available (GA) Nano Banana model.
-        # Fallback for Vertex AI if this fails: "imagen-3.0-generate-002"
-        imgMdl = "gemini-2.5-flash-image"      
-        from   google.genai import types
-        imgCfg = types.GenerateImagesConfig(
-            number_of_images=1,
-            output_mime_type="image/png",
-            aspect_ratio="1:1"
-        )
-        
-        imgRsp = client.models.generate_images(
-            model=imgMdl,
-            prompt=imgPrompt,
-            config=imgCfg
-        )
-        
-        for idx2, genImg in enumerate(imgRsp.generated_images):
-            outImgPth = inpPth / f"generated_{idx2}.png"
-            outImgPth.write_bytes(genImg.image.image_bytes)
-            print(f"Saved generated image to {outImgPth}")
-            
-        rspText = f"Generated {len(imgRsp.generated_images)} images using {imgMdl}."
-        with (inpPth / nextRsp).open("w", encoding="utf-8") as f:
-            f.write(rspText)
-        return rspText
-        
-    except Exception as exc:
-        stackTrace(exc)
-        return str(exc)
-
-
-
 def openInVsCode(filePath):
     try:
         vsCodeExe = shutil.which("code")

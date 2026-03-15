@@ -1,14 +1,14 @@
 import  os
 from    pathlib import Path
+from    typing  import List
 
 from    google import genai
 from    google.genai import types
 
 
-def imageModel(fn: Path):
+def imageModel(fns: List[str]):
 
     baseDir = Path.cwd() / "nano-banana"
-    imgPth  = baseDir / fn
 
     print("creating client...", end=" ")
     client = genai.Client(
@@ -17,42 +17,53 @@ def imageModel(fn: Path):
     )
     print("done")
 
+    myParts=[
+        {"text": 
+            """
+            take the template and insert the ACTUAL images from the character from character map into the slots.
 
-    bts = imgPth.read_bytes()
+            Throw out all existing images.
 
+            Crop the character images to their head and shoulders
+
+            Scale the character images to fit into the respective template cell.
+
+            Magnify and crop - but dont change otherwise.
+
+            Dont create the characters yourself - only pick them from the second image.
+            
+            """
+        },
+    ]
+    
+    for fn in fns:
+        imgPth  = baseDir / fn
+        bts = imgPth.read_bytes()
+        myParts.append(
+            {
+                "inline_data": {
+                    "mime_type": "image/png",
+                    "data": bts
+                }
+            }
+        )
+
+
+
+    # model = "gemini-3.1-flash-image-preview"
     model = "gemini-3-pro-image-preview"
     cnts = [
         types.Content(
             role="user",
-            parts=[
-                {"text": 
-                 """
-                    order the face portraits of the characters.
-                    
-                    place each different character in a new row.
-                    
-                    Put the Name of the character into the first cell of the row.
-
-                    Dilbert    dilbert-view-1   dilbert-view-2   ...
-                    Alice      alice-view-1     alice-view-2     ...
-
-                    Make each cell in aspect one-to-one
-
-                    Scale the character images to fit into their cell.
-                 """
-                },
-                {
-                    "inline_data": {
-                        "mime_type": "image/png",
-                        "data": bts
-                    }
-                }
-            ]
+            parts=myParts
         )
     ]
 
+    myTemp = 1
+    myTemp = 0.01
+
     cfg = types.GenerateContentConfig(
-        temperature = 1,
+        temperature = myTemp,
         top_p = 0.95,
         max_output_tokens = 32768,
         response_modalities = ["TEXT", "IMAGE"],
@@ -94,7 +105,13 @@ def imageModel(fn: Path):
 
             if hasattr(part, "inline_data") and part.inline_data:
 
-                outPth = baseDir /  Path(f"generated_{imgIdx}.png")
+                outPth = baseDir /  Path(f"out{imgIdx:02}_temp{int(myTemp*100):03}.png")
+                
+                cntr = 0
+                while outPth.exists():
+                    cntr += 1
+                    outPth = outPth.with_name( f"{outPth.stem}_{cntr:02}{outPth.suffix}"  )
+
                 outPth.write_bytes(part.inline_data.data)
 
                 print(f"\nimage saved: {outPth}")

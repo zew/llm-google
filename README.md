@@ -5,6 +5,9 @@
     cls && python app.py --new
     cls && python app.py --context=coding
     cls && python app.py --context=bio
+
+    # inputs and prompt still hard coded
+    cls && python app.py --context=nanobanana
 ```
 
 * Biographical or coding context
