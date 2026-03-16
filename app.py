@@ -38,8 +38,8 @@ print(f"\t  next req name {nextReq} - next resp name is {nextRsp}")
 
 
 
-# if False and isNanoBanana:
-if True:
+# if True:
+if False and isNanoBanana:
   genChatCompletionNanoBanana( inpPth )
   sys.exit(-1)
 

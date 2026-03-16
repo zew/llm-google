@@ -94,8 +94,6 @@ def genCC(inpPth: Path, fileSeq: list, nextReq, nextRsp, configSet):
 
 
 
-
-
   # build chat completion
   #    cnts = [
   #      Path("req1.md").read_text(),
@@ -147,6 +145,11 @@ def genCC(inpPth: Path, fileSeq: list, nextReq, nextRsp, configSet):
       try:
         for idx1, pth in enumerate(inpPth.iterdir()):
           if pth.suffix.lower() in [".png", ".jpg", ".jpeg"]:
+
+            if pth.name.startswith("output"):
+               print(f"skipping output from previous: {pth.name}")
+               continue
+
             sz = pth.stat().st_size
             totalSize += sz
             bts = pth.read_bytes()
@@ -207,7 +210,7 @@ def genCC(inpPth: Path, fileSeq: list, nextReq, nextRsp, configSet):
 
 
 
-  print("creating client...", end=" ")
+  print("\tcreating client...", end=" ")
   client = genai.Client(
       vertexai=True,
       api_key=os.environ.get("GOOGLE_CLOUD_API_KEY"),
@@ -294,7 +297,7 @@ def genCC(inpPth: Path, fileSeq: list, nextReq, nextRsp, configSet):
           continue
       for idx1, part in enumerate(chunk.candidates[0].content.parts):
           if hasattr(part, "inline_data") and part.inline_data:
-              outPth = inpPth /  Path(f"out{imgIdx:02}_temp{int(modelTemp*100):03}.png")
+              outPth = inpPth /  Path(f"output_{imgIdx:02}_degr{int(modelTemp*100):03}.png")
               cntr = 0
               while outPth.exists():
                   cntr += 1
