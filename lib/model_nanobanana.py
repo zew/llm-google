@@ -18,6 +18,7 @@ def genImg(inpPth: Path):
     )
     print("done")
 
+
     prts=[
         {"text": 
             """
@@ -36,6 +37,14 @@ crop these character portraits - resize them and fill them into the grid of 01-g
     for idx1, imgFile in enumerate(inpPth.iterdir()):
         if imgFile.suffix.lower() in [".png", ".jpg", ".jpeg"]:
             fns.append(imgFile)
+
+
+    totalSize = 0
+    for idx1, pth in enumerate(fns):
+        sz = pth.stat().st_size
+        totalSize += sz
+        # print(idx1, pth.name, sz)
+    print(f"total img size { int(100*totalSize/1024/1024)/100 } MB" )
 
 
     for pth in fns:

@@ -65,11 +65,14 @@ def genCC(inpPth: Path, fileSeq: list, isNanoBanana: bool, nextReq, nextRsp, con
 
 
       # add image files
+      totalSize = 0
       try:
-        for idx1, imgFile in enumerate(inpPth.iterdir()):
-          if imgFile.suffix.lower() in [".png", ".jpg", ".jpeg"]:
-            bts = imgFile.read_bytes()
-            mimeType = "image/png" if imgFile.suffix.lower() == ".png" else "image/jpeg"
+        for idx1, pth in enumerate(inpPth.iterdir()):
+          if pth.suffix.lower() in [".png", ".jpg", ".jpeg"]:
+            sz = pth.stat().st_size
+            totalSize += sz
+            bts = pth.read_bytes()
+            mimeType = "image/png" if pth.suffix.lower() == ".png" else "image/jpeg"
             if isNanoBanana:
               prts.append(
                   {
@@ -79,7 +82,7 @@ def genCC(inpPth: Path, fileSeq: list, isNanoBanana: bool, nextReq, nextRsp, con
                       }
                   }
               )
-              print(f"\timage: {imgFile.name} as nano banana")
+              print(f"\timage for nano banana: {pth.name}")
             else:
               prts.append(
                 types.Part.from_bytes(
@@ -87,10 +90,11 @@ def genCC(inpPth: Path, fileSeq: list, isNanoBanana: bool, nextReq, nextRsp, con
                     mime_type=mimeType,
                 )
               )
-              print(f"\timage: {imgFile.name} as ordinary")
+              print(f"\timage: {pth.name}")
       except Exception as exc:
         stackTrace(exc)
 
+      print(f"\ttotal img size { int(100*totalSize/1024/1024)/100 } MB" )
 
 
       el =  types.Content(
@@ -196,6 +200,11 @@ def genCC(inpPth: Path, fileSeq: list, isNanoBanana: bool, nextReq, nextRsp, con
   if isNanoBanana:
     # model = "gemini-3.1-flash-image-preview"
     mdl = "gemini-3-pro-image-preview"
+
+    if False:
+      # if resource exhausted
+      mdl = "gemini-2.5-flash-image-preview"
+    
     modelTemp = 0.02
 
     cfg = types.GenerateContentConfig(
@@ -203,7 +212,7 @@ def genCC(inpPth: Path, fileSeq: list, isNanoBanana: bool, nextReq, nextRsp, con
       # thinking_config
       temperature = modelTemp,
       top_p = 0.95,
-      max_output_tokens = 65535,
+      max_output_tokens = 32769,                      # 32769 is the MAX
       safety_settings = [types.SafetySetting(
           category="HARM_CATEGORY_HATE_SPEECH",
           threshold="OFF"
@@ -239,7 +248,7 @@ def genCC(inpPth: Path, fileSeq: list, isNanoBanana: bool, nextReq, nextRsp, con
       ):
 
       print(chunk.text, end="")
-      rsp += chunk.text
+      rsp += str(chunk.text)
 
       if not chunk.candidates or not chunk.candidates[0].content or not chunk.candidates[0].content.parts:
           print("not chunk.candidates, chunk.candidates[0].content, chunk.candidates[0].content.parts")

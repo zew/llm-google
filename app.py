@@ -45,9 +45,9 @@ for idx, sq in enumerate(fSeq):
 print(f"\t  next req name {nextReq} - next resp name is {nextRsp}")
 
 
-if isNanoBanana:
-  genImg( inpPth )
-  sys.exit(-1)
+# if isNanoBanana:
+#   genImg( inpPth )
+#   sys.exit(-1)
 
 
 
