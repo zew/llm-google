@@ -6,32 +6,33 @@ from    google import genai
 from    google.genai import types
 
 
-# def genImg(fns: List[str]):
-def genImg(inpPth: Path):
+from   lib.util             import stackTrace
 
 
+def genChatCompletionNanoBanana(inpPth: Path):
 
-    print("creating client...", end=" ")
+    """
+        distinct file upload preparation
+
+        distinct config
+
+        distinct way of saving resulting image file
+
+        integrated into genCC
+    """
+
+
+    print("\tcreating client...", end=" ")
     client = genai.Client(
         vertexai=True,
         api_key=os.environ.get("GOOGLE_CLOUD_API_KEY"),
     )
     print("done")
 
-
+    txt = (inpPth / "req1.md").read_text()
     prts=[
-        {"text": 
-            """
-Take the first file 01-grid.png  as basis.  
-
-Then analyze the other files for portraits of the characters from 01-grid.png
-
-crop these character portraits - resize them and fill them into the grid of 01-grid.png          
-            """
-        },
+        {"text": txt },
     ]
-    
-
 
     fns = []
     for idx1, imgFile in enumerate(inpPth.iterdir()):
@@ -44,11 +45,12 @@ crop these character portraits - resize them and fill them into the grid of 01-g
         sz = pth.stat().st_size
         totalSize += sz
         # print(idx1, pth.name, sz)
-    print(f"total img size { int(100*totalSize/1024/1024)/100 } MB" )
+    print(f"\ttotal img size { int(100*totalSize/1024/1024)/100 } MB" )
 
 
     for pth in fns:
         bts = pth.read_bytes()
+        print(f"\tappending {Path(pth).name} " )
         prts.append(
             {
                 "inline_data": {
@@ -99,11 +101,15 @@ crop these character portraits - resize them and fill them into the grid of 01-g
 
     imgIdx = 0
 
+    chunkCntr = 0
     for chunk in client.models.generate_content_stream(
         model    = mdl,
         contents = cnts,
         config   = cfg,
     ):
+
+        chunkCntr += 1
+        print(f"\t chunk #{chunkCntr}")
 
         if chunk.text:
             print(chunk.text, end="")
@@ -112,13 +118,17 @@ crop these character portraits - resize them and fill them into the grid of 01-g
             continue
 
         for idx1, part in enumerate(chunk.candidates[0].content.parts):
-            if hasattr(part, "inline_data") and part.inline_data:
-                outPth = inpPth /  Path(f"out{imgIdx:02}_temp{int(modelTemp*100):03}.png")
-                cntr = 0
-                while outPth.exists():
-                    cntr += 1
-                    outPth = outPth.with_name( f"{outPth.stem}_{cntr:02}{outPth.suffix}"  )
-                outPth.write_bytes(part.inline_data.data)
-                print(f"\nimage saved: {outPth}")
-                imgIdx += 1        
+            try:
 
+                print(f"\t    part #{idx1}")
+                if hasattr(part, "inline_data") and part.inline_data:
+                    outPth = inpPth /  Path(f"out{imgIdx:02}_temp{int(modelTemp*100):03}.png")
+                    cntr = 0
+                    while outPth.exists():
+                        cntr += 1
+                        outPth = outPth.with_name( f"{outPth.stem}_{cntr:02}{outPth.suffix}"  )
+                    outPth.write_bytes(part.inline_data.data)
+                    print(f"\nimage saved: {outPth}")
+                    imgIdx += 1        
+            except Exception as exc:
+                stackTrace(exc)

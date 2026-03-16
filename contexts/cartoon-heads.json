@@ -1,0 +1,7 @@
+{
+    "model":       "gemini-3-pro-image-preview",
+    "temperature": 0.012,
+    "top_p": 1.0,
+    "top_k": 1,
+    "response_format": "application/json"
+}

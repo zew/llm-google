@@ -5,9 +5,9 @@
     cls && python app.py --new
     cls && python app.py --context=coding
     cls && python app.py --context=bio
-    cls && python app.py --context=cartoon-heads
+    cls && python app.py --context=nano-banana
+    cls && python app.py --context=cartoon-heads  --cc=13
 
-    cls && python app.py --nanobanana
 ```
 
 * Biographical or coding context

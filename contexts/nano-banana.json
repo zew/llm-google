@@ -1,0 +1,7 @@
+{
+    "is_nano_banana":  true,
+    "model":           "gemini-3-pro-image-preview",
+    "temperature": 0.2,
+    "top_p": 0.95,
+    "top_k": 1
+}

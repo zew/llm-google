@@ -5,32 +5,24 @@ from   pathlib  import Path
 
 
 
-from   lib.util             import stackTrace
-from   lib.filesystem       import recentMdFiles, createNewReq, buildSlugExt
-from   lib.model_nanobanana import genImg
-from   lib.model_normal     import genCC
+from   lib.util                 import stackTrace
+from   lib.filesystem           import recentMdFiles, createNewReq, buildSlugExt
+from   lib.nanobanana           import genChatCompletionNanoBanana
+from   lib.chat_comppletion     import genCC
 
 
 parser = argparse.ArgumentParser()
 parser.add_argument("--new",        action="store_true")
-parser.add_argument("--context",    type=str, default="coding.md")
-parser.add_argument("--nanobanana", action="store_true")
+parser.add_argument("--config",     type=str, default="coding")
 parser.add_argument("--cc",         type=int, default=None, help="number of chat completion, default is highest")
 args = parser.parse_args()
 
 isNew        = args.new
-context      = args.context
-isNanoBanana = args.nanobanana
+configSet    = args.config
 ccNum        = args.cc
 
 
 
-if not context.endswith(".md"):
-    context += ".md"
-contextPath = Path("contexts") / context
-if not contextPath.exists():
-    print(f"Context file {contextPath} does not exist.")
-    sys.exit(-1)
 
 
 inpPth, fSeq, nextReq, nextRsp = recentMdFiles(ccNum)
@@ -45,9 +37,11 @@ for idx, sq in enumerate(fSeq):
 print(f"\t  next req name {nextReq} - next resp name is {nextRsp}")
 
 
-# if isNanoBanana:
-#   genImg( inpPth )
-#   sys.exit(-1)
+
+# if False and isNanoBanana:
+if True:
+  genChatCompletionNanoBanana( inpPth )
+  sys.exit(-1)
 
 
 
@@ -63,7 +57,7 @@ if isNew:
     stackTrace(exc)
 
 
-rspLast = genCC(inpPth, fSeq, isNanoBanana, nextReq, nextRsp, context)
+rspLast = genCC(inpPth, fSeq, nextReq, nextRsp, configSet)
 
 
 

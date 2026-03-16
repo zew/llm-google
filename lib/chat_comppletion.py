@@ -1,5 +1,7 @@
 import os
 from   pathlib  import Path
+import json
+import sys
 
 from   google import genai
 from   google.genai import types
@@ -9,14 +11,90 @@ from   lib.util             import stackTrace
 from   lib.filesystem       import createNewReq
 
 
-def genCC(inpPth: Path, fileSeq: list, isNanoBanana: bool, nextReq, nextRsp, context="coding.md"):
+def genCC(inpPth: Path, fileSeq: list, nextReq, nextRsp, configSet):
 
+
+
+  """
+  As of March 2026, the following Gemini models are available for chat completion:
+
+  Flash - cost-effective lightweight model
+
+       gemini-3.1-pro-preview               1M context window, advanced reasoning, coding. 64k output tokens
+       gemini-3-flash-preview               strong in coding, less reasoning depth, close to pro
+       gemini-3.1-flash-lite-preview        Cost-efficient, fast, high-volume.
+       gemini-3.1-pro-preview-customtools   specifically for bash and custom tools.
+
+       gemini-2.5-pro, gemini-2.5-flash, gemini-2.5-flash-lite
+
+
+  For image creation
+
+      gemini-3-pro-image-preview
+      gemini-3.1-flash-image-preview
+
+      gemini-2.5-flash-image-preview
+
+
+  """
+
+  # defaults
+  isNanoBanana = False
+  mdl       = "gemini-3.1-pro-preview"
+  #  gemini-3.1-pro-preview   0.0  -  2.0
+  #  coding:           0.0 - 0.1
+  #  creative work -   >0.7+
+  modelTemp    = 0.05
+  myTopP       = 0.95
+  myTopK       = 1
+  rspFormat    = "text/plain"  # or None,  application/json
+
+
+  fnCfg = Path(configSet)
+  if fnCfg.suffix == ".md":
+      fnCfg = fnCfg.stem
+  if fnCfg.suffix != ".json":
+      fnCfg = fnCfg.with_suffix(".json")
+
+  pthCfg = Path( Path("contexts") / fnCfg)
+  with pthCfg.open("r", encoding="utf-8") as fileHandle:
+      cfg = json.load(fileHandle)
+
+  isNanoBanana = cfg.get("is_nano_banana", isNanoBanana)
+  mdl          = cfg.get("model", mdl)
+  modelTemp    = cfg.get("temperature", modelTemp)
+  myTopP       = cfg.get("top_p", myTopP)
+  myTopK       = cfg.get("top_k", myTopK)
+  rspFormat    = cfg.get("response_format", rspFormat)
+
+  print(f"\t  is_nano_banana     {isNanoBanana}")
+  print(f"\t  model              {mdl}")
+  print(f"\t  model temperature  {modelTemp}")
+  print(f"\t    top_p  {myTopP}")
+  print(f"\t    top_k  {myTopK}")
+  print(f"\t  rspFormat          {rspFormat}")
+
+
+  # system instruction prompt
+  context = Path(configSet)
+  if context.suffix == ".json":
+      context = context.stem
+  context = Path(context)
+  if context.suffix != ".md":
+      context = context.with_suffix(".md")
+  context = str(context)
+
+  contextPath = Path("contexts") / context
+  if not contextPath.exists():
+      print(f"Context file {contextPath} does not exist.")
+      sys.exit(-1)
   contextCnt = Path(f"contexts/{context}").read_text()
-  if isNanoBanana:
-    contextCnt = Path(f"contexts/nano-banana.md").read_text()
-
   dbg = contextCnt.replace('\n', ' ',-1)[:144]
   print(f"context is: {dbg}")
+
+
+
+
 
   # build chat completion
   #    cnts = [
@@ -138,43 +216,9 @@ def genCC(inpPth: Path, fileSeq: list, isNanoBanana: bool, nextReq, nextRsp, con
 
 
 
-  """
-  As of March 2026, the following Gemini models are available for chat completion:
-
-  Flash - cost-effective lightweight model
-
-       gemini-3.1-pro-preview               1M context window, advanced reasoning, coding. 64k output tokens
-       gemini-3-flash-preview               strong in coding, less reasoning depth, close to pro
-       gemini-3.1-flash-lite-preview        Cost-efficient, fast, high-volume.
-       gemini-3.1-pro-preview-customtools   specifically for bash and custom tools.
-
-       gemini-2.5-pro, gemini-2.5-flash, gemini-2.5-flash-lite
-  """
-
-  mdl = "gemini-3.1-pro-preview"
-
   tools = [
     types.Tool(google_search=types.GoogleSearch()),
   ]
-
-
-  myTopP = 0.95
-  myTopK = 1
-  #  gemini-3.1-pro-preview   0.0  -  2.0
-  #  coding:           0.0 - 0.1
-  #  creative work -   >0.7+
-  if context == "coding.md":
-    modelTemp = 0.05
-
-  elif context == "cartoon-heads.md":
-    modelTemp = 0.005
-    # strictest output
-    # top_p = 1.0,
-    myTopP = 1.0
-    myTopK = 1
-  else:
-    modelTemp = 0.5
-
 
   mySafety = [
     types.SafetySetting(
@@ -201,25 +245,20 @@ def genCC(inpPth: Path, fileSeq: list, isNanoBanana: bool, nextReq, nextRsp, con
     top_p = myTopP,
     top_k = myTopK,
 
+    max_output_tokens = 65535,
+
+    response_mime_type = rspFormat,
+
     tools = tools,
     thinking_config=types.ThinkingConfig(
       thinking_level="HIGH",
     ),
-    max_output_tokens = 65535,
   )
 
 
   if isNanoBanana:
-    # model = "gemini-3.1-flash-image-preview"
-    mdl = "gemini-3-pro-image-preview"
-
-    if False:
-      # if resource exhausted
-      mdl = "gemini-2.5-flash-image-preview"
-    
-    modelTemp = 0.02
-
     cfg = types.GenerateContentConfig(
+
       safety_settings = mySafety,
 
       temperature = modelTemp,
@@ -236,8 +275,6 @@ def genCC(inpPth: Path, fileSeq: list, isNanoBanana: bool, nextReq, nextRsp, con
     )
 
 
-  print(f"model temperature is {modelTemp}")
-
 
   rsp = ""
   imgIdx = 0
@@ -248,7 +285,7 @@ def genCC(inpPth: Path, fileSeq: list, isNanoBanana: bool, nextReq, nextRsp, con
           contents = cnts,
       ):
 
-      if chunk.text is not None: 
+      if chunk.text is not None:
         rsp += str(chunk.text)
         print(chunk.text, end="")
 
@@ -264,15 +301,23 @@ def genCC(inpPth: Path, fileSeq: list, isNanoBanana: bool, nextReq, nextRsp, con
                   outPth = outPth.with_name( f"{outPth.stem}_{cntr:02}{outPth.suffix}"  )
               outPth.write_bytes(part.inline_data.data)
               print(f"\nimage saved: {outPth}")
-              imgIdx += 1        
+              imgIdx += 1
 
 
   except Exception as exc:
     stackTrace(exc)
 
 
-  with (inpPth / nextRsp ).open("w", encoding="utf-8") as f:
-    f.write(rsp)
+  if rsp != "":
+    with (inpPth / nextRsp ).open("w", encoding="utf-8") as f:
+      f.write(rsp)
+
+    if rspFormat == "application/json":
+      pthX = Path(inpPth / nextRsp)
+      pthX = pthX.with_suffix(".json")
+      with pthX.open("w", encoding="utf-8") as f:
+        f.write(rsp)
+
 
   return rsp
 
