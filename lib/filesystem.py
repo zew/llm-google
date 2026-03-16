@@ -90,33 +90,13 @@ def recentMdFiles(ccNum=None):
         return None, [], None, None
 
 
-def buildSlugSimple(reqFile):
-  try:
-    reqText = reqFile.read_text()
-    words = re.findall(r'\w+', reqText.lower())
-    slug = "-".join(words)[:60]  # limit chars
-    slug = re.sub(r'[^a-z0-9\-]', '', slug)  # safe for filenames
-
-    firstSubdir = reqFile.parents[len(reqFile.parents)-2]
-    secndSubdir = reqFile.parents[len(reqFile.parents)-3]
-    memoFile    = firstSubdir / f"{secndSubdir.name}-{slug}.md"
-    memoFile.write_text("")
-  except Exception as exc:
-    stackTrace(exc)
-
-
-
-
 def buildSlugExt(reqFile):
+
   try:
     inpPth = reqFile.parent
-    allText = ""
     
-    reqFiles = list(inpPth.glob("req*.md"))
-    for idx1, pth in enumerate(reqFiles):
-      allText += " " + pth.read_text()
-
-    words = re.findall(r'[a-z0-9]+', allText.lower())
+    firstText = reqFile.read_text()
+    words = re.findall(r'[a-z0-9]+', firstText.lower())
     
     stopWords = {
       "der", "die", "das", "und", "in", "den", "von", "zu", "mit", "ein", "eine", 
@@ -153,6 +133,23 @@ def buildSlugExt(reqFile):
     firstSubdir = reqFile.parents[len(reqFile.parents)-2]
     secndSubdir = reqFile.parents[len(reqFile.parents)-3]
     memoFile    = firstSubdir / f"{secndSubdir.name}-{slug}.md"
-    memoFile.write_text( " ".join(topWords) )
+    
+    reqFiles = list(inpPth.glob("req*.md"))
+    
+    def numericKey(pth):
+        match = re.search(r"(\d+)", pth.stem)
+        if match:
+            return int(match.group(1))
+        else:
+            return 0
+
+    reqFiles.sort(key=numericKey)
+
+    allReqTexts = []
+    for idx1, pth in enumerate(reqFiles):
+      allReqTexts.append(pth.read_text())
+
+    memoFile.write_text("\n-----\n".join(allReqTexts))
+
   except Exception as exc:
     stackTrace(exc)

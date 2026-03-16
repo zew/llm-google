@@ -9,7 +9,7 @@ from   lib.util             import stackTrace
 from   lib.filesystem       import createNewReq
 
 
-def genCC(inpPth, fileSeq, nextReq, nextRsp, context="coding.md"):
+def genCC(inpPth: Path, fileSeq: list, isNanoBanana: bool, nextReq, nextRsp, context="coding.md"):
 
   contextCnt = Path(f"contexts/{context}").read_text()
   dbg = contextCnt.replace('\n', ' ',-1)[:144]
@@ -31,14 +31,9 @@ def genCC(inpPth, fileSeq, nextReq, nextRsp, context="coding.md"):
       continue
 
     if idx == 0:
-      myFile = ""
-      pyPth = inpPth / "input.py"
-      if pyPth.exists():
-        pass
-        # ValueError: This method is only supported in the Gemini Developer client.
-        # myFile = client.files.upload(file=str(pyPth))
 
-      partsList = [
+      prts = [
+        # first element - prepend context
         types.Part.from_text(
             text= contextCnt
         ),
@@ -47,11 +42,16 @@ def genCC(inpPth, fileSeq, nextReq, nextRsp, context="coding.md"):
         ),
       ]
 
+
+      # Reference uploaded python or images by natural language  "In the first image...",
+
+
+      # add python files
       try:
         for idx1, pyFile in enumerate(inpPth.rglob("*.py")):
           pyText = pyFile.read_text()
           relPath = pyFile.relative_to(inpPth)
-          partsList.append(
+          prts.append(
             types.Part.from_text(
                 text=f"File {relPath}:\n```python\n{pyText}\n```\n"
             )
@@ -60,35 +60,39 @@ def genCC(inpPth, fileSeq, nextReq, nextRsp, context="coding.md"):
       except Exception as exc:
         stackTrace(exc)
 
-      """
-          Reference uploaded images in  reqXX.md prompt,
-          by natural language  "In the first image...",
-          or "In the image named 'comic.png' (if you provided the name in text)...".
 
-          Response images:
-          Gemini text-generation models (like gemini-2.5-pro) do not output images in the text stream.
-      """
+      # add image files
       try:
         for idx1, imgFile in enumerate(inpPth.iterdir()):
           if imgFile.suffix.lower() in [".png", ".jpg", ".jpeg"]:
-            imgBytes = imgFile.read_bytes()
+            bts = imgFile.read_bytes()
             mimeType = "image/png" if imgFile.suffix.lower() == ".png" else "image/jpeg"
-            partsList.append(
-              types.Part.from_bytes(
-                  data=imgBytes,
-                  mime_type=mimeType
+            if isNanoBanana:
+              prts.append(
+                  {
+                      "inline_data": {
+                          "data": bts,
+                          "mime_type": mimeType,
+                      }
+                  }
               )
-            )
-            print(f"\timage: {imgFile.name}")
+              print(f"\timage: {imgFile.name} as nano banana")
+            else:
+              prts.append(
+                types.Part.from_bytes(
+                    data=bts,
+                    mime_type=mimeType,
+                )
+              )
+              print(f"\timage: {imgFile.name} as ordinary")
       except Exception as exc:
         stackTrace(exc)
 
 
 
-      # first element - prepend context
       el =  types.Content(
         role="user",
-        parts=partsList
+        parts=prts
       )
 
 
@@ -132,7 +136,7 @@ def genCC(inpPth, fileSeq, nextReq, nextRsp, context="coding.md"):
 
   Flash - cost-effective lightweight model
 
-       gemini-3.1-pro-preview               1M context window, advanced reasoning, coding. 64k output tokens 
+       gemini-3.1-pro-preview               1M context window, advanced reasoning, coding. 64k output tokens
        gemini-3-flash-preview               strong in coding, less reasoning depth, close to pro
        gemini-3.1-flash-lite-preview        Cost-efficient, fast, high-volume.
        gemini-3.1-pro-preview-customtools   specifically for bash and custom tools.
@@ -154,7 +158,7 @@ def genCC(inpPth, fileSeq, nextReq, nextRsp, context="coding.md"):
     modelTemp = 0.05
   else:
     modelTemp = 0.5
-  print(f"model temperature is {modelTemp}")
+
 
   cfg = types.GenerateContentConfig(
 
@@ -185,17 +189,69 @@ def genCC(inpPth, fileSeq, nextReq, nextRsp, context="coding.md"):
 
   )
 
+
+  if isNanoBanana:
+    # model = "gemini-3.1-flash-image-preview"
+    mdl = "gemini-3-pro-image-preview"
+    modelTemp = 0.01
+    cfg = types.GenerateContentConfig(
+      # tools
+      # thinking_config
+      temperature = modelTemp,
+      top_p = 0.95,
+      max_output_tokens = 65535,
+      safety_settings = [types.SafetySetting(
+          category="HARM_CATEGORY_HATE_SPEECH",
+          threshold="OFF"
+      ),types.SafetySetting(
+          category="HARM_CATEGORY_DANGEROUS_CONTENT",
+          threshold="OFF"
+      ),types.SafetySetting(
+          category="HARM_CATEGORY_SEXUALLY_EXPLICIT",
+          threshold="OFF"
+      ),types.SafetySetting(
+          category="HARM_CATEGORY_HARASSMENT",
+          threshold="OFF"
+      )],
+      response_modalities = ["TEXT", "IMAGE"],
+      image_config=types.ImageConfig(
+          aspect_ratio="1:1",
+          image_size="1K",
+          output_mime_type="image/png",
+      ),
+    )
+
+
+  print(f"model temperature is {modelTemp}")
+
+
   rsp = ""
+  imgIdx = 0
   try:
     for chunk in client.models.generate_content_stream(
           model    = mdl,
           contents = cnts,
           config   = cfg,
       ):
-      if not chunk.candidates or not chunk.candidates[0].content or not chunk.candidates[0].content.parts:
-          continue
+
       print(chunk.text, end="")
       rsp += chunk.text
+
+      if not chunk.candidates or not chunk.candidates[0].content or not chunk.candidates[0].content.parts:
+          print("not chunk.candidates, chunk.candidates[0].content, chunk.candidates[0].content.parts")
+          continue
+      for idx1, part in enumerate(chunk.candidates[0].content.parts):
+          if hasattr(part, "inline_data") and part.inline_data:
+              outPth = inpPth /  Path(f"out{imgIdx:02}_temp{int(modelTemp*100):03}.png")
+              cntr = 0
+              while outPth.exists():
+                  cntr += 1
+                  outPth = outPth.with_name( f"{outPth.stem}_{cntr:02}{outPth.suffix}"  )
+              outPth.write_bytes(part.inline_data.data)
+              print(f"\nimage saved: {outPth}")
+              imgIdx += 1        
+
+
   except Exception as exc:
     stackTrace(exc)
 

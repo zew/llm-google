@@ -15,7 +15,7 @@ parser = argparse.ArgumentParser()
 parser.add_argument("--new",        action="store_true")
 parser.add_argument("--context",    type=str, default="coding.md")
 parser.add_argument("--nanobanana", action="store_true")
-parser.add_argument("--cc",         type=int, default=None)
+parser.add_argument("--cc",         type=int, default=None, help="number of chat completion, default is highest")
 args = parser.parse_args()
 
 isNew        = args.new
@@ -24,9 +24,9 @@ isNanoBanana = args.nanobanana
 ccNum        = args.cc
 
 
-if isNanoBanana:
-  genImg( ["template.png", "character-map.jpg"])
-  sys.exit(-1)
+# if isNanoBanana:
+#   genImg( ["template.png", "character-map.jpg"])
+#   sys.exit(-1)
 
 
 if not context.endswith(".md"):
@@ -63,7 +63,7 @@ if isNew:
     stackTrace(exc)
 
 
-rspLast = genCC(inpPth, fSeq, nextReq, nextRsp, context)
+rspLast = genCC(inpPth, fSeq, isNanoBanana, nextReq, nextRsp, context)
 
 
 

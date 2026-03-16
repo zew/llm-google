@@ -17,7 +17,7 @@ def genImg(fns: List[str]):
     )
     print("done")
 
-    myParts=[
+    prts=[
         {"text": 
             """
             take the template and insert the ACTUAL images from the character from character map into the slots.
@@ -39,7 +39,7 @@ def genImg(fns: List[str]):
     for fn in fns:
         imgPth  = baseDir / fn
         bts = imgPth.read_bytes()
-        myParts.append(
+        prts.append(
             {
                 "inline_data": {
                     "mime_type": "image/png",
@@ -51,19 +51,19 @@ def genImg(fns: List[str]):
 
 
     # model = "gemini-3.1-flash-image-preview"
-    model = "gemini-3-pro-image-preview"
+    mdl = "gemini-3-pro-image-preview"
     cnts = [
         types.Content(
             role="user",
-            parts=myParts
+            parts=prts
         )
     ]
 
-    myTemp = 1
-    myTemp = 0.01
+    modelTemp = 1
+    modelTemp = 0.01
 
     cfg = types.GenerateContentConfig(
-        temperature = myTemp,
+        temperature = modelTemp,
         top_p = 0.95,
         max_output_tokens = 32768,
         response_modalities = ["TEXT", "IMAGE"],
@@ -90,7 +90,7 @@ def genImg(fns: List[str]):
     imgIdx = 0
 
     for chunk in client.models.generate_content_stream(
-        model    = model,
+        model    = mdl,
         contents = cnts,
         config   = cfg,
     ):
@@ -98,23 +98,21 @@ def genImg(fns: List[str]):
         if chunk.text:
             print(chunk.text, end="")
 
-        if not chunk.candidates:
+        # if not chunk.candidates:
+        #     continue
+        if not chunk.candidates or not chunk.candidates[0].content or not chunk.candidates[0].content.parts:
+            print("not chunk.candidates, chunk.candidates[0].content, chunk.candidates[0].content.parts")
             continue
 
         for idx1, part in enumerate(chunk.candidates[0].content.parts):
 
             if hasattr(part, "inline_data") and part.inline_data:
-
-                outPth = baseDir /  Path(f"out{imgIdx:02}_temp{int(myTemp*100):03}.png")
-                
+                outPth = baseDir /  Path(f"out{imgIdx:02}_temp{int(modelTemp*100):03}.png")
                 cntr = 0
                 while outPth.exists():
                     cntr += 1
                     outPth = outPth.with_name( f"{outPth.stem}_{cntr:02}{outPth.suffix}"  )
-
                 outPth.write_bytes(part.inline_data.data)
-
                 print(f"\nimage saved: {outPth}")
-
                 imgIdx += 1        
 
