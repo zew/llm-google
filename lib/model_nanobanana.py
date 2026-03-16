@@ -6,9 +6,10 @@ from    google import genai
 from    google.genai import types
 
 
-def genImg(fns: List[str]):
+# def genImg(fns: List[str]):
+def genImg(inpPth: Path):
 
-    baseDir = Path.cwd() / "nano-banana"
+
 
     print("creating client...", end=" ")
     client = genai.Client(
@@ -20,25 +21,25 @@ def genImg(fns: List[str]):
     prts=[
         {"text": 
             """
-            take the template and insert the ACTUAL images from the character from character map into the slots.
+Take the first file 01-grid.png  as basis.  
 
-            Throw out all existing images.
+Then analyze the other files for portraits of the characters from 01-grid.png
 
-            Crop the character images to their head and shoulders
-
-            Scale the character images to fit into the respective template cell.
-
-            Magnify and crop - but dont change otherwise.
-
-            Dont create the characters yourself - only pick them from the second image.
-            
+crop these character portraits - resize them and fill them into the grid of 01-grid.png          
             """
         },
     ]
     
-    for fn in fns:
-        imgPth  = baseDir / fn
-        bts = imgPth.read_bytes()
+
+
+    fns = []
+    for idx1, imgFile in enumerate(inpPth.iterdir()):
+        if imgFile.suffix.lower() in [".png", ".jpg", ".jpeg"]:
+            fns.append(imgFile)
+
+
+    for pth in fns:
+        bts = pth.read_bytes()
         prts.append(
             {
                 "inline_data": {
@@ -98,16 +99,12 @@ def genImg(fns: List[str]):
         if chunk.text:
             print(chunk.text, end="")
 
-        # if not chunk.candidates:
-        #     continue
-        if not chunk.candidates or not chunk.candidates[0].content or not chunk.candidates[0].content.parts:
-            print("not chunk.candidates, chunk.candidates[0].content, chunk.candidates[0].content.parts")
+        if not chunk.candidates:
             continue
 
         for idx1, part in enumerate(chunk.candidates[0].content.parts):
-
             if hasattr(part, "inline_data") and part.inline_data:
-                outPth = baseDir /  Path(f"out{imgIdx:02}_temp{int(modelTemp*100):03}.png")
+                outPth = inpPth /  Path(f"out{imgIdx:02}_temp{int(modelTemp*100):03}.png")
                 cntr = 0
                 while outPth.exists():
                     cntr += 1

@@ -12,6 +12,9 @@ from   lib.filesystem       import createNewReq
 def genCC(inpPth: Path, fileSeq: list, isNanoBanana: bool, nextReq, nextRsp, context="coding.md"):
 
   contextCnt = Path(f"contexts/{context}").read_text()
+  if isNanoBanana:
+    contextCnt = Path(f"contexts/nano-banana.md").read_text()
+
   dbg = contextCnt.replace('\n', ' ',-1)[:144]
   print(f"context is: {dbg}")
 
@@ -193,7 +196,8 @@ def genCC(inpPth: Path, fileSeq: list, isNanoBanana: bool, nextReq, nextRsp, con
   if isNanoBanana:
     # model = "gemini-3.1-flash-image-preview"
     mdl = "gemini-3-pro-image-preview"
-    modelTemp = 0.01
+    modelTemp = 0.02
+
     cfg = types.GenerateContentConfig(
       # tools
       # thinking_config
@@ -230,8 +234,8 @@ def genCC(inpPth: Path, fileSeq: list, isNanoBanana: bool, nextReq, nextRsp, con
   try:
     for chunk in client.models.generate_content_stream(
           model    = mdl,
-          contents = cnts,
           config   = cfg,
+          contents = cnts,
       ):
 
       print(chunk.text, end="")

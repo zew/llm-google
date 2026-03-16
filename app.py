@@ -24,10 +24,6 @@ isNanoBanana = args.nanobanana
 ccNum        = args.cc
 
 
-# if isNanoBanana:
-#   genImg( ["template.png", "character-map.jpg"])
-#   sys.exit(-1)
-
 
 if not context.endswith(".md"):
     context += ".md"
@@ -38,10 +34,8 @@ if not contextPath.exists():
 
 
 inpPth, fSeq, nextReq, nextRsp = recentMdFiles(ccNum)
-
 if inpPth is None:
     sys.exit(-1)
-
 
 
 
@@ -49,6 +43,12 @@ print(f"inp path {inpPth}")
 for idx, sq in enumerate(fSeq):
   print(f"\t {sq}")
 print(f"\t  next req name {nextReq} - next resp name is {nextRsp}")
+
+
+if isNanoBanana:
+  genImg( inpPth )
+  sys.exit(-1)
+
 
 
 if isNew:
