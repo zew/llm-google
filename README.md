@@ -5,6 +5,7 @@
     cls && python app.py --new
     cls && python app.py --context=coding
     cls && python app.py --context=bio
+    cls && python app.py --context=cartoon-heads
 
     cls && python app.py --nanobanana
 ```

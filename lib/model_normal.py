@@ -158,42 +158,54 @@ def genCC(inpPth: Path, fileSeq: list, isNanoBanana: bool, nextReq, nextRsp, con
   ]
 
 
+  myTopP = 0.95
+  myTopK = 1
   #  gemini-3.1-pro-preview   0.0  -  2.0
   #  coding:           0.0 - 0.1
   #  creative work -   >0.7+
   if context == "coding.md":
     modelTemp = 0.05
+
+  elif context == "cartoon-heads.md":
+    modelTemp = 0.005
+    # strictest output
+    # top_p = 1.0,
+    myTopP = 1.0
+    myTopK = 1
   else:
     modelTemp = 0.5
 
 
+  mySafety = [
+    types.SafetySetting(
+        category="HARM_CATEGORY_HATE_SPEECH",
+        threshold="OFF"
+    ),types.SafetySetting(
+        category="HARM_CATEGORY_DANGEROUS_CONTENT",
+        threshold="OFF"
+    ),types.SafetySetting(
+        category="HARM_CATEGORY_SEXUALLY_EXPLICIT",
+        threshold="OFF"
+    ),types.SafetySetting(
+        category="HARM_CATEGORY_HARASSMENT",
+        threshold="OFF"
+    ),
+  ]
+
+
   cfg = types.GenerateContentConfig(
+
+    safety_settings = mySafety,
+
+    temperature = modelTemp,
+    top_p = myTopP,
+    top_k = myTopK,
 
     tools = tools,
     thinking_config=types.ThinkingConfig(
       thinking_level="HIGH",
     ),
-
-    temperature = modelTemp,
-    top_p = 0.95,
-    # strictest output
-    # top_p = 1.0,
-
     max_output_tokens = 65535,
-    safety_settings = [types.SafetySetting(
-      category="HARM_CATEGORY_HATE_SPEECH",
-      threshold="OFF"
-    ),types.SafetySetting(
-      category="HARM_CATEGORY_DANGEROUS_CONTENT",
-      threshold="OFF"
-    ),types.SafetySetting(
-      category="HARM_CATEGORY_SEXUALLY_EXPLICIT",
-      threshold="OFF"
-    ),types.SafetySetting(
-      category="HARM_CATEGORY_HARASSMENT",
-      threshold="OFF"
-    )],
-
   )
 
 
@@ -208,24 +220,13 @@ def genCC(inpPth: Path, fileSeq: list, isNanoBanana: bool, nextReq, nextRsp, con
     modelTemp = 0.02
 
     cfg = types.GenerateContentConfig(
-      # tools
-      # thinking_config
+      safety_settings = mySafety,
+
       temperature = modelTemp,
-      top_p = 0.95,
+      top_p = myTopP,
+      top_k = myTopK,
+
       max_output_tokens = 32769,                      # 32769 is the MAX
-      safety_settings = [types.SafetySetting(
-          category="HARM_CATEGORY_HATE_SPEECH",
-          threshold="OFF"
-      ),types.SafetySetting(
-          category="HARM_CATEGORY_DANGEROUS_CONTENT",
-          threshold="OFF"
-      ),types.SafetySetting(
-          category="HARM_CATEGORY_SEXUALLY_EXPLICIT",
-          threshold="OFF"
-      ),types.SafetySetting(
-          category="HARM_CATEGORY_HARASSMENT",
-          threshold="OFF"
-      )],
       response_modalities = ["TEXT", "IMAGE"],
       image_config=types.ImageConfig(
           aspect_ratio="1:1",
@@ -247,8 +248,9 @@ def genCC(inpPth: Path, fileSeq: list, isNanoBanana: bool, nextReq, nextRsp, con
           contents = cnts,
       ):
 
-      print(chunk.text, end="")
-      rsp += str(chunk.text)
+      if chunk.text is not None: 
+        rsp += str(chunk.text)
+        print(chunk.text, end="")
 
       if not chunk.candidates or not chunk.candidates[0].content or not chunk.candidates[0].content.parts:
           print("not chunk.candidates, chunk.candidates[0].content, chunk.candidates[0].content.parts")
