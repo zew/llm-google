@@ -50,15 +50,28 @@ def genCC(inpPth: Path, fileSeq: list, nextReq, nextRsp, configSet):
   rspFormat    = "text/plain"  # or None,  application/json
 
 
+  if  (inpPth / "set.cfg").exists():
+     configSet = (inpPth / "set.cfg").read_text()
+  else:
+     (inpPth / "set.cfg").write_text(configSet)
+
+
   fnCfg = Path(configSet)
   if fnCfg.suffix == ".md":
       fnCfg = fnCfg.stem
-  if fnCfg.suffix != ".json":
-      fnCfg = fnCfg.with_suffix(".json")
+  if fnCfg.suffix == ".json":
+      fnCfg = fnCfg.stem
 
-  pthCfg = Path( Path("contexts") / fnCfg)
+
+  fnJson = fnCfg.with_suffix(".json")
+  pthCfg = Path( Path("contexts") / fnJson)
+
+  if not pthCfg.exists():
+      print(f"config file {pthCfg} does not exist.")
+      sys.exit(-1)
   with pthCfg.open("r", encoding="utf-8") as fileHandle:
       cfg = json.load(fileHandle)
+
 
   isNanoBanana = cfg.get("is_nano_banana", isNanoBanana)
   mdl          = cfg.get("model", mdl)
@@ -75,21 +88,14 @@ def genCC(inpPth: Path, fileSeq: list, nextReq, nextRsp, configSet):
   print(f"\t  rspFormat          {rspFormat}")
 
 
-  # system instruction prompt
-  context = Path(configSet)
-  if context.suffix == ".json":
-      context = context.stem
-  context = Path(context)
-  if context.suffix != ".md":
-      context = context.with_suffix(".md")
-  context = str(context)
-
-  contextPath = Path("contexts") / context
-  if not contextPath.exists():
-      print(f"Context file {contextPath} does not exist.")
+  # system prompt
+  fnSysPrompt  = fnCfg.with_suffix(".md")
+  pthSysPrompt = Path("contexts") / fnSysPrompt
+  if not pthSysPrompt.exists():
+      print(f"system prompt file {pthSysPrompt} does not exist.")
       sys.exit(-1)
-  contextCnt = Path(f"contexts/{context}").read_text()
-  dbg = contextCnt.replace('\n', ' ',-1)[:144]
+  cntSysPrompt = pthSysPrompt.read_text()
+  dbg = cntSysPrompt.replace('\n', ' ',-1)[:144]
   print(f"context is: {dbg}")
 
 
@@ -114,7 +120,7 @@ def genCC(inpPth: Path, fileSeq: list, nextReq, nextRsp, configSet):
       prts = [
         # first element - prepend context
         types.Part.from_text(
-            text= contextCnt
+            text= cntSysPrompt
         ),
         types.Part.from_text(
             text= txt
