@@ -3,10 +3,10 @@
 ```bash
     cls && python app.py
     cls && python app.py --new
-    cls && python app.py --context=coding
-    cls && python app.py --context=bio
-    cls && python app.py --context=nano-banana
-    cls && python app.py --context=cartoon-heads  --cc=13
+    cls && python app.py --config=coding
+    cls && python app.py --config=bio
+    cls && python app.py --config=nano-banana
+    cls && python app.py --config=cartoon-heads  --cc=13
 
 ```
 
