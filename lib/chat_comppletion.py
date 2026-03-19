@@ -67,7 +67,7 @@ def genCC(inpPth: Path, fileSeq: list, nextReq, nextRsp, configSet):
   pthCfg = Path( Path("contexts") / fnJson)
 
   if not pthCfg.exists():
-      print(f"config file {pthCfg} does not exist.")
+      print(f"config file {pthCfg} does not exist '{fnCfg}'.")
       sys.exit(-1)
   with pthCfg.open("r", encoding="utf-8") as fileHandle:
       cfg = json.load(fileHandle)
@@ -107,12 +107,12 @@ def genCC(inpPth: Path, fileSeq: list, nextReq, nextRsp, configSet):
   #      Path("req2.md").read_text(),
   #    ]
   cnts = []
-  for idx, pth in enumerate(fileSeq):
+  for idx, pthCSV in enumerate(fileSeq):
 
-    txt = pth.read_text().strip()
+    txt = pthCSV.read_text().strip()
 
     if txt == "":
-      print(f"skipping empty file {pth}")
+      print(f"skipping empty file {pthCSV}")
       continue
 
     if idx == 0:
@@ -133,15 +133,32 @@ def genCC(inpPth: Path, fileSeq: list, nextReq, nextRsp, configSet):
 
       # add python files
       try:
-        for idx1, pyFile in enumerate(inpPth.rglob("*.py")):
-          pyText = pyFile.read_text()
-          relPath = pyFile.relative_to(inpPth)
+        for idx1, pthPy in enumerate(inpPth.rglob("*.py")):
+          csvCnt  = pthPy.read_text()
+          pthRel  = pthPy.relative_to(inpPth)
           prts.append(
             types.Part.from_text(
-                text=f"File {relPath}:\n```python\n{pyText}\n```\n"
+                text=f"File {pthRel}:\n```python\n{csvCnt}\n```\n"
             )
           )
-          print(f"\tpython file: {relPath}")
+          print(f"\tpython file: {pthRel}")
+      except Exception as exc:
+        stackTrace(exc)
+
+      # add csv files
+      try:
+        for idx1, pthCSV in enumerate(inpPth.glob("*.csv")):
+          csvCnt  = pthCSV.read_text()
+          pthRel  = pthCSV.relative_to(inpPth)
+          bts = pthCSV.read_bytes()
+          mimeType = "text/csv"
+          prts.append(
+            types.Part.from_bytes(
+                data=bts,
+                mime_type=mimeType,
+            )
+          )
+          print(f"\tcsv file: {pthRel}")
       except Exception as exc:
         stackTrace(exc)
 
@@ -149,17 +166,17 @@ def genCC(inpPth: Path, fileSeq: list, nextReq, nextRsp, configSet):
       # add image files
       totalSize = 0
       try:
-        for idx1, pth in enumerate(inpPth.iterdir()):
-          if pth.suffix.lower() in [".png", ".jpg", ".jpeg"]:
+        for idx1, pthCSV in enumerate(inpPth.iterdir()):
+          if pthCSV.suffix.lower() in [".png", ".jpg", ".jpeg"]:
 
-            if pth.name.startswith("output"):
-               print(f"skipping output from previous: {pth.name}")
+            if pthCSV.name.startswith("output"):
+               print(f"skipping output from previous: {pthCSV.name}")
                continue
 
-            sz = pth.stat().st_size
+            sz = pthCSV.stat().st_size
             totalSize += sz
-            bts = pth.read_bytes()
-            mimeType = "image/png" if pth.suffix.lower() == ".png" else "image/jpeg"
+            bts = pthCSV.read_bytes()
+            mimeType = "image/png" if pthCSV.suffix.lower() == ".png" else "image/jpeg"
             if isNanoBanana:
               prts.append(
                   {
@@ -169,7 +186,7 @@ def genCC(inpPth: Path, fileSeq: list, nextReq, nextRsp, configSet):
                       }
                   }
               )
-              print(f"\timage for nano banana: {pth.name}")
+              print(f"\timage for nano banana: {pthCSV.name}")
             else:
               prts.append(
                 types.Part.from_bytes(
@@ -177,7 +194,7 @@ def genCC(inpPth: Path, fileSeq: list, nextReq, nextRsp, configSet):
                     mime_type=mimeType,
                 )
               )
-              print(f"\timage: {pth.name}")
+              print(f"\timage: {pthCSV.name}")
       except Exception as exc:
         stackTrace(exc)
 
