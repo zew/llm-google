@@ -6,6 +6,7 @@
     cls && python app.py --config=coding
     cls && python app.py --config=bio
     cls && python app.py --config=nano-banana
+    cls && python app.py --config=data-cleansing
     cls && python app.py --config=cartoon-heads  --cc=13
 
 ```
