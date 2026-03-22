@@ -134,7 +134,7 @@ def genCC(inpPth: Path, fileSeq: list, nextReq, nextRsp, configSet):
       # add python files
       try:
         for idx1, pthPy in enumerate(inpPth.rglob("*.py")):
-          csvCnt  = pthPy.read_text()
+          csvCnt  = pthPy.read_text(encoding="utf-8")
           pthRel  = pthPy.relative_to(inpPth)
           prts.append(
             types.Part.from_text(
@@ -148,7 +148,7 @@ def genCC(inpPth: Path, fileSeq: list, nextReq, nextRsp, configSet):
       # add csv files
       try:
         for idx1, pthCSV in enumerate(inpPth.glob("*.csv")):
-          csvCnt  = pthCSV.read_text()
+          csvCnt  = pthCSV.read_text(encoding="utf-8")
           pthRel  = pthCSV.relative_to(inpPth)
           bts = pthCSV.read_bytes()
           mimeType = "text/csv"
