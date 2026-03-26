@@ -9,6 +9,9 @@
     cls && python app.py --config=data-cleansing
     cls && python app.py --config=cartoon-heads  --cc=13
 
+    # create summary markdown files in ./inputs
+    cls && python app.py --summaries
+
 ```
 
 * Biographical or coding context

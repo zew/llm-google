@@ -1,0 +1,123 @@
+import os
+import sys
+import re
+from   pathlib import Path
+
+from   google import genai
+from   google.genai import types
+
+from   lib.util import stackTrace
+
+
+def createSummaries():
+
+    inpDir = Path("inputs")
+    if not inpDir.exists():
+        return
+
+    print("\tcreating client...", end=" ")
+    client = genai.Client(
+        vertexai=True,
+        api_key=os.environ.get("GOOGLE_CLOUD_API_KEY"),
+    )
+    print("done")
+
+    for idx1, chatDir in enumerate(inpDir.iterdir()):
+        if not chatDir.is_dir():
+            continue
+
+        try:
+            chatNumStr = chatDir.name
+            chatNum = int(chatNumStr)
+        except Exception as exc:
+            stackTrace(exc)
+            continue
+
+
+        existing = list(inpDir.glob(f"{chatNum:02d}-*.md"))
+        if len(existing) > 0:
+            print(f"summary already exists for {chatNum:02d}, skipping.")
+            continue
+
+
+        mdFiles = []
+        for idx2, child in enumerate(chatDir.iterdir()):
+            if child.is_file() and child.suffix == ".md":
+                mdFiles.append(child)
+
+        def numericKey(pth):
+            match = re.search(r"(\d+)", pth.stem)
+            if match:
+                return int(match.group(1))
+            else:
+                return 0
+
+        mdFiles.sort(key=numericKey)
+
+        if len(mdFiles) == 0:
+            continue
+
+        chatContent = []
+        for idx3, mdFile in enumerate(mdFiles):
+            txt = mdFile.read_text(encoding="utf-8").strip()
+            if txt != "":
+                chatContent.append(f"--- {mdFile.name} ---\n{txt}")
+
+        fullText = "\n\n".join(chatContent)
+
+        prompt = (
+            "Summarize the following chat completion.\n"
+            "1. Provide exactly three lines (approx. 180 chars) of executive summary concentrating on the PURPOSE and USEFULNESS of the chat completion.\n"
+            "2. Provide a number of paragraphs characterizing the round trips (refinements of the major issue).\n"
+            "3. On the very last line, summarize the summary in lower-case ASCII only, maximum 50 characters, replacing spaces with hyphens. No other text on the last line.\n\n"
+            f"{fullText}"
+        )
+
+        cnts = [
+            types.Content(
+                role="user",
+                parts=[
+                    types.Part.from_text(text=prompt)
+                ]
+            )
+        ]
+
+        cfg = types.GenerateContentConfig(
+            temperature=0.1,
+            top_p=0.95,
+            max_output_tokens=8192,
+        )
+
+        print(f"generating summary for {chatNum:02d}...")
+        rspText = ""
+        try:
+            for chunk in client.models.generate_content_stream(
+                model="gemini-3.1-flash-lite-preview",
+                config=cfg,
+                contents=cnts,
+            ):
+                if chunk.text is not None:
+                    rspText += str(chunk.text)
+                    print(chunk.text, end="")
+        except Exception as exc:
+            stackTrace(exc)
+            continue
+
+        print("\n")
+
+        lines = rspText.strip().split("\n")
+        lastLine = lines[-1].strip()
+        lastLine = re.sub(r'[^a-z0-9\-]', '', lastLine.lower())
+        slug = lastLine[:50]
+
+        if slug == "":
+            slug = "summary"
+
+        summaryFileName = f"{chatNum:02d}-{slug}.md"
+        summaryFilePath = inpDir / summaryFileName
+
+        try:
+            summaryFilePath.write_text(rspText, encoding="utf-8")
+            print(f"saved summary to {summaryFilePath}")
+        except Exception as exc:
+            stackTrace(exc)

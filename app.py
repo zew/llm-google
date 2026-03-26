@@ -15,14 +15,19 @@ parser = argparse.ArgumentParser()
 parser.add_argument("--new",        action="store_true")
 parser.add_argument("--config",     type=str, default="coding")
 parser.add_argument("--cc",         type=int, default=None, help="number of chat completion, default is highest")
+parser.add_argument("--summaries",  action="store_true")
 args = parser.parse_args()
 
 isNew        = args.new
 configSet    = args.config
 ccNum        = args.cc
+isSummaries  = args.summaries
 
 
-
+if isSummaries:
+    from lib.summarize import createSummaries
+    createSummaries()
+    sys.exit(0)
 
 
 inpPth, fSeq, nextReq, nextRsp = recentMdFiles(ccNum)
@@ -63,4 +68,6 @@ rspLast = genCC(inpPth, fSeq, nextReq, nextRsp, configSet)
 
 # create slug
 if len(fSeq) > 0:
-    buildSlugExt(fSeq[0])
+    pass
+    # use --summaries 
+    # buildSlugExt(fSeq[0])
