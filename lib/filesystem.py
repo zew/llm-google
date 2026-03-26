@@ -1,4 +1,4 @@
-import os
+import sys
 import subprocess
 import shutil
 import re
@@ -6,7 +6,7 @@ import re
 from   math    import floor
 from   pathlib import Path
 from   math    import floor
-from collections import Counter
+from   collections import Counter
 
 
 from   lib.util       import stackTrace
@@ -42,7 +42,7 @@ def createNewReq(inpPth, nextReqName):
         print(f"\ncreating empty new req {nextReqName}")
         newReq.write_text("")
         openInVsCode(newReq)
-        os._exit(-1)
+        sys.exit(-1)
 
 
 def recentMdFiles(ccNum=None):

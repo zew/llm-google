@@ -9,7 +9,7 @@ from   google.genai import types
 
 
 from   lib.util             import stackTrace
-from   lib.filesystem       import createNewReq
+from   lib.filesystem       import createNewReq, openInVsCode
 
 
 def genCC(inpPth: Path, fileSeq: list, nextReq, nextRsp, configSet):
@@ -347,7 +347,9 @@ def genCC(inpPth: Path, fileSeq: list, nextReq, nextRsp, configSet):
       pthX = pthX.with_suffix(".json")
       with pthX.open("w", encoding="utf-8") as f:
         f.write(rsp)
+      openInVsCode(pthX)
+    else:
+      openInVsCode(inpPth / nextRsp)
 
 
   return rsp
-
