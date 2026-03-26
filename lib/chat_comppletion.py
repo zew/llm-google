@@ -2,6 +2,7 @@ import os
 from   pathlib  import Path
 import json
 import sys
+import re
 
 from   google import genai
 from   google.genai import types
@@ -51,9 +52,9 @@ def genCC(inpPth: Path, fileSeq: list, nextReq, nextRsp, configSet):
 
 
   if  (inpPth / "set.cfg").exists():
-     configSet = (inpPth / "set.cfg").read_text()
+      configSet = (inpPth / "set.cfg").read_text()
   else:
-     (inpPth / "set.cfg").write_text(configSet)
+      (inpPth / "set.cfg").write_text(configSet)
 
 
   fnCfg = Path(configSet)
@@ -95,7 +96,10 @@ def genCC(inpPth: Path, fileSeq: list, nextReq, nextRsp, configSet):
       print(f"system prompt file {pthSysPrompt} does not exist.")
       sys.exit(-1)
   cntSysPrompt = pthSysPrompt.read_text()
-  dbg = cntSysPrompt.replace('\n', ' ',-1)[:144]
+  dbg = cntSysPrompt.replace('\n', ' ',-1)
+  dbg = re.sub(r'\s+', ' ', dbg)  # condense spaces
+  dbg = dbg[:144]
+
   print(f"context is: {dbg}")
 
 
