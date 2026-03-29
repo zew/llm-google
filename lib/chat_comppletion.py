@@ -65,7 +65,7 @@ def genCC(inpPth: Path, fileSeq: list, nextReq, nextRsp, configSet):
 
 
   fnJson = fnCfg.with_suffix(".json")
-  pthCfg = Path( Path("contexts") / fnJson)
+  pthCfg = Path( Path("configs") / fnJson)
 
   if not pthCfg.exists():
       print(f"config file {pthCfg} does not exist '{fnCfg}'.")
@@ -91,7 +91,7 @@ def genCC(inpPth: Path, fileSeq: list, nextReq, nextRsp, configSet):
 
   # system prompt
   fnSysPrompt  = fnCfg.with_suffix(".md")
-  pthSysPrompt = Path("contexts") / fnSysPrompt
+  pthSysPrompt = Path("configs") / fnSysPrompt
   if not pthSysPrompt.exists():
       print(f"system prompt file {pthSysPrompt} does not exist.")
       sys.exit(-1)
@@ -316,7 +316,7 @@ def genCC(inpPth: Path, fileSeq: list, nextReq, nextRsp, configSet):
       ):
 
       if chunk.text is not None:
-        rsp += str(chunk.text)
+        rsp += chunk.text
         print(chunk.text, end="")
 
       if not chunk.candidates or not chunk.candidates[0].content or not chunk.candidates[0].content.parts:
