@@ -5,6 +5,7 @@ from   pathlib import Path
 
 from   google import genai
 from   google.genai import types
+import textwrap
 
 from   lib.util import stackTrace
 
@@ -63,15 +64,26 @@ def createSummaries():
             if txt != "":
                 chatContent.append(f"--- {mdFile.name} ---\n{txt}")
 
-        fullText = "\n\n".join(chatContent)
+        fullText = "\n\n next chapter \n\n".join(chatContent)
 
-        prompt = (
-            "Summarize the following chat completion.\n"
-            "1. Provide exactly three lines (approx. 180 chars) of executive summary concentrating on the PURPOSE and USEFULNESS of the chat completion.\n"
-            "2. Provide a number of paragraphs characterizing the round trips (refinements of the major issue).\n"
-            "3. On the very last line, summarize the summary in lower-case ASCII only, maximum 50 characters, replacing spaces with hyphens. No other text on the last line.\n\n"
-            f"{fullText}"
-        )
+        prompt = f"""
+            Summarize following chat completion dialogue
+
+            1. Provide exactly three lines (approx. 180 chars) of executive summary 
+                concentrating on the PURPOSE and USEFULNESS of the chat completion.
+            
+            2. Provide one to four terse bullet points for each chapter.  
+              Avoid filler words, vague adjectives, intensifiers, hedging, redundancy, and generic phrasing.
+            
+            3. On the very last line, summarize the summary in lower-case ASCII only, 
+            maximum 50 characters, replacing spaces with hyphens. No other text on the last line.
+            
+
+            f"{fullText}"        
+        """
+
+        prompt = textwrap.dedent(prompt)
+
 
         cnts = [
             types.Content(
