@@ -9,7 +9,7 @@
     cls && python app.py --config=data-cleansing
     cls && python app.py --config=cartoon-heads  --cc=13
 
-    # create summary markdown files in ./inputs
+    # create summary markdown files in ./chat-completions
     cls && python app.py --summaries
 
 ```

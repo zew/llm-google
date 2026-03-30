@@ -12,7 +12,7 @@ from   lib.util import stackTrace
 
 def createSummaries():
 
-    inpDir = Path("inputs")
+    inpDir = Path("chat-completions")
     if not inpDir.exists():
         return
 
@@ -72,8 +72,9 @@ def createSummaries():
             1. Provide exactly three lines (approx. 180 chars) of executive summary 
                 concentrating on the PURPOSE and USEFULNESS of the chat completion.
             
-            2. Provide one to four terse bullet points for each chapter.  
+            2. Provide up to three terse bullet points for each chapter.  
               Avoid filler words, vague adjectives, intensifiers, hedging, redundancy, and generic phrasing.
+              No headline - just the bullet points.
             
             3. On the very last line, summarize the summary in lower-case ASCII only, 
             maximum 50 characters, replacing spaces with hyphens. No other text on the last line.

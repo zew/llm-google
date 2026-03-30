@@ -46,7 +46,7 @@ def createNewReq(inpPth, nextReqName):
 
 
 def recentMdFiles(ccNum=None):
-    inpDir = Path("inputs")
+    inpDir = Path("chat-completions")
 
     pthHighestDir = None
     if ccNum is not None:
