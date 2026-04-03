@@ -8,7 +8,7 @@ from   pathlib  import Path
 from   lib.util                 import stackTrace
 from   lib.filesystem           import recentMdFiles, createNewReq, buildSlugExt
 from   lib.nanobanana           import genChatCompletionNanoBanana
-from   lib.chat_comppletion     import genCC
+from   lib.chat_completion      import genCC
 
 
 parser = argparse.ArgumentParser()
