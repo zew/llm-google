@@ -12,6 +12,8 @@ from   lib.util             import stackTrace
 from   lib.filesystem       import createNewReq, openInVsCode
 
 
+
+
 def breakoutBlocks(txt):
 
     blocks = {}
@@ -29,13 +31,14 @@ def breakoutBlocks(txt):
 
         # detect start or end of code block
         if strippedLine.startswith("```"):
-
+            fence = strippedLine[3:].strip()
             # opening block
             if not insideBlock:
                 insideBlock = True
-                blockLg = strippedLine.replace("```", "").strip()
+                blockLg = fence
                 if blockLg == "":
                     blockLg = "plain"
+                blockLg = blockLg.lower()
                 bl = []
 
             else:
@@ -63,12 +66,9 @@ def embeddedBlocks(pth):
 
 
 def blocksStore(blocks, outDir):
-
     outDir = Path(outDir)
     outDir.mkdir(parents=True, exist_ok=True)
-
     for idx1, language in enumerate(blocks):
-
         blocks = blocks[language]
         for idx2, block in enumerate(blocks):
             fn  = f"{language}_block_{idx2 + 1}.{language}"
@@ -418,7 +418,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet):
 
     blocks = embeddedBlocks(pthMd)
     if len(blocks)>1:
-      blocksStore(blocks, "extracted_blocks")   
+      blocksStore(blocks, dirChat / "extracted_blocks")
 
 
 
