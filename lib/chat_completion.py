@@ -12,7 +12,73 @@ from   lib.util             import stackTrace
 from   lib.filesystem       import createNewReq, openInVsCode
 
 
-def genCC(inpPth: Path, fileSeq: list, nextReq, nextRsp, configSet):
+def breakoutBlocks(txt):
+
+    blocks = {}
+
+
+    bl = []
+    blockLg = None
+    insideBlock = False
+
+
+    lines = txt.splitlines()
+    for idx1, ln in enumerate(lines):
+
+        strippedLine = ln.strip()
+
+        # detect start or end of code block
+        if strippedLine.startswith("```"):
+
+            # opening block
+            if not insideBlock:
+                insideBlock = True
+                blockLg = strippedLine.replace("```", "").strip()
+                if blockLg == "":
+                    blockLg = "plain"
+                bl = []
+
+            else:
+                # closing block
+                insideBlock = False
+                if blockLg not in blocks:
+                    blocks[blockLg] = []
+                blocks[blockLg].append("\n".join(bl))
+                blockLg = None
+                bl = []
+
+            continue
+
+        if insideBlock:
+            bl.append(ln)
+
+    return blocks
+
+
+def embeddedBlocks(pth):
+    pth = Path(pth)
+    txt = pth.read_text(encoding="utf-8")
+    blocks = breakoutBlocks(txt)
+    return blocks
+
+
+def blocksStore(blocks, outDir):
+
+    outDir = Path(outDir)
+    outDir.mkdir(parents=True, exist_ok=True)
+
+    for idx1, language in enumerate(blocks):
+
+        blocks = blocks[language]
+        for idx2, block in enumerate(blocks):
+            fn  = f"{language}_block_{idx2 + 1}.{language}"
+            pth = outDir / fn
+            pth.write_text(block, encoding="utf-8")
+
+
+
+
+def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet):
 
 
 
@@ -51,10 +117,10 @@ def genCC(inpPth: Path, fileSeq: list, nextReq, nextRsp, configSet):
   rspFormat    = "text/plain"  # or None,  application/json
 
 
-  if  (inpPth / "set.cfg").exists():
-      configSet = (inpPth / "set.cfg").read_text()
+  if  (dirChat / "set.cfg").exists():
+      configSet = (dirChat / "set.cfg").read_text()
   else:
-      (inpPth / "set.cfg").write_text(configSet)
+      (dirChat / "set.cfg").write_text(configSet)
 
 
   fnCfg = Path(configSet)
@@ -135,17 +201,18 @@ def genCC(inpPth: Path, fileSeq: list, nextReq, nextRsp, configSet):
       # Reference uploaded python or images by natural language  "In the first image...",
 
 
-      # add coding files
+      # add coding files - append to main text
       try:
         fileTypesCode = [
            [ "Python"     , "*.py"   ],
            [ "JavaScript" , "*.js"   ],
            [ "HTML"       , "*.html" ],
+           [ "CSS"        , "*.css" ],
         ]
         for tp in fileTypesCode:
-          for idx1, pthPy in enumerate(inpPth.rglob(tp[1] )):
+          for idx1, pthPy in enumerate(dirChat.rglob(tp[1] )):
             fileCnt = pthPy.read_text(encoding="utf-8")
-            pthRel  = pthPy.relative_to(inpPth)
+            pthRel  = pthPy.relative_to(dirChat)
             prts.append(
               types.Part.from_text(
                   text=f"File {pthRel}:\n```{tp[0]} \n{fileCnt}\n```\n"
@@ -155,20 +222,20 @@ def genCC(inpPth: Path, fileSeq: list, nextReq, nextRsp, configSet):
       except Exception as exc:
         stackTrace(exc)
 
-      # add csv files
+
+      # add pdf files
       try:
-        for idx1, pthCsv in enumerate(inpPth.glob("*.csv")):
-          print(f"Warning: CSV files might get rejected by chat completion API")
-          pthRel  = pthCsv.relative_to(inpPth)
-          bts = pthCsv.read_bytes()
-          mimeType = "text/csv"
+        for idx1, pthPdf in enumerate(dirChat.glob("*.pdf")):
+          pthRel  = pthPdf.relative_to(dirChat)
+          bts = pthPdf.read_bytes()
+          mimeType = "application/pdf"
           prts.append(
             types.Part.from_bytes(
                 data=bts,
                 mime_type=mimeType,
             )
           )
-          print(f"\tcsv file: {pthRel}")
+          print(f"\tpdf file: {pthRel}")
       except Exception as exc:
         stackTrace(exc)
 
@@ -176,7 +243,7 @@ def genCC(inpPth: Path, fileSeq: list, nextReq, nextRsp, configSet):
       # add image files
       totalSize = 0
       try:
-        for idx1, pthImg in enumerate(inpPth.iterdir()):
+        for idx1, pthImg in enumerate(dirChat.iterdir()):
           if pthImg.suffix.lower() in [".png", ".jpg", ".jpeg"]:
 
             if pthImg.name.startswith("output"):
@@ -237,7 +304,7 @@ def genCC(inpPth: Path, fileSeq: list, nextReq, nextRsp, configSet):
 
     # create next resquest markdown and open in editor
     if (len(cnts)%2) == 0:
-      createNewReq(inpPth, nextReq)
+      createNewReq(dirChat, nextReq)
 
 
 
@@ -330,7 +397,7 @@ def genCC(inpPth: Path, fileSeq: list, nextReq, nextRsp, configSet):
           continue
       for idx1, part in enumerate(chunk.candidates[0].content.parts):
           if hasattr(part, "inline_data") and part.inline_data:
-              outPth = inpPth /  Path(f"output_{imgIdx:02}_degr{int(modelTemp*100):03}.png")
+              outPth = dirChat /  Path(f"output_{imgIdx:02}_degr{int(modelTemp*100):03}.png")
               cntr = 0
               while outPth.exists():
                   cntr += 1
@@ -345,17 +412,24 @@ def genCC(inpPth: Path, fileSeq: list, nextReq, nextRsp, configSet):
 
 
   if rsp != "":
-    with (inpPth / nextRsp ).open("w", encoding="utf-8") as f:
+    pthMd = dirChat / nextRsp
+    with (pthMd).open("w", encoding="utf-8") as f:
       f.write(rsp)
 
+    blocks = embeddedBlocks(pthMd)
+    if len(blocks)>1:
+      blocksStore(blocks, "extracted_blocks")   
+
+
+
     if rspFormat == "application/json":
-      pthX = Path(inpPth / nextRsp)
+      pthX = Path(dirChat / nextRsp)
       pthX = pthX.with_suffix(".json")
       with pthX.open("w", encoding="utf-8") as f:
         f.write(rsp)
       openInVsCode(pthX)
     else:
-      openInVsCode(inpPth / nextRsp)
+      openInVsCode(dirChat / nextRsp)
 
 
   return rsp
