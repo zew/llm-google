@@ -69,12 +69,11 @@ def blocksStore(blocks, outDir):
     outDir = Path(outDir)
     outDir.mkdir(parents=True, exist_ok=True)
     for idx1, language in enumerate(blocks):
-        blocks = blocks[language]
-        for idx2, block in enumerate(blocks):
+        blockList = blocks[language]
+        for idx2, block in enumerate(blockList):
             fn  = f"{language}_block_{idx2 + 1}.{language}"
             pth = outDir / fn
             pth.write_text(block, encoding="utf-8")
-
 
 
 
@@ -418,7 +417,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet):
 
     blocks = embeddedBlocks(pthMd)
     if len(blocks)>1:
-      blocksStore(blocks, dirChat / "extracted_blocks")
+      blocksStore(blocks, dirChat / f"extracted_blocks_{pthMd.stem}")
 
 
 
