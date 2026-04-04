@@ -16,12 +16,20 @@ parser.add_argument("--new",        action="store_true")
 parser.add_argument("--config",     type=str, default="coding")
 parser.add_argument("--cc",         type=int, default=None, help="number of chat completion, default is highest")
 parser.add_argument("--summaries",  action="store_true")
+parser.add_argument("--classify",   action="store_true")
 args = parser.parse_args()
 
 isNew        = args.new
 configSet    = args.config
 ccNum        = args.cc
 isSummaries  = args.summaries
+isClassify   = args.classify
+
+
+if isClassify:
+    from lib.classify import classify
+    classify()
+    sys.exit(0)
 
 
 if isSummaries:
@@ -60,6 +68,7 @@ if isNew:
     createNewReq(nextPth, "req1.md")
   except Exception as exc:
     stackTrace(exc)
+    print(f"failed to create new request directory and file")
 
 
 rspLast = genCC(inpPth, fSeq, nextReq, nextRsp, configSet)
