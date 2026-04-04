@@ -14,13 +14,16 @@ def classify():
     for idx1, child in enumerate(inpDir.iterdir()):
         if not child.is_dir():
             continue
+            
+        if not child.name.isdigit():
+            continue
 
         try:
             chatNum = int(child.name)
             chatDirs.append(child)
         except Exception as exc:
             stackTrace(exc)
-            print(f"skipping non-numeric directory {child.name} during classification scan")
+            print(f"skipping directory {child.name} during classification scan")
 
     def numericKey(pth):
         try:
@@ -54,6 +57,16 @@ def classify():
             shutil.move(str(chatDir), str(destPath))
             print(f"moved {chatDir.name} to {targetDir}")
             
+            for idx3, mdFile in enumerate(inpDir.glob(f"{chatDir.name}-*.md")):
+                try:
+                    mdDestPath = targetDir / mdFile.name
+                    shutil.move(str(mdFile), str(mdDestPath))
+                    print(f"moved summary {mdFile.name} to {targetDir}")
+                except Exception as exc:
+                    stackTrace(exc)
+                    print(f"failed to move summary file {mdFile.name} to {targetDir}")
+            
         except Exception as exc:
             stackTrace(exc)
             print(f"failed to move directory {chatDir.name} to category {configVal}")
+

@@ -46,9 +46,11 @@ def createNewReq(inpPth, nextReqName):
 
 
 def recentMdFiles(ccNum=None):
-    inpDir = Path("chat-completions")
 
-    pthHighestDir = None
+    inpDir = Path("chat-completions")
+    maxNum = -1
+    pthHighestDir = "01"
+
     if ccNum is not None:
         targetDir = inpDir / f"{ccNum:02d}"
         if targetDir.is_dir():
@@ -58,9 +60,21 @@ def recentMdFiles(ccNum=None):
             return None, [], None, None
     else:
         for idx1, child in enumerate(inpDir.iterdir()):
-            if child.is_dir():
-                if pthHighestDir is None or child.name > pthHighestDir.name:
+            if not child.is_dir():
+                continue
+            if not child.name.isdigit():
+                continue
+
+            try:
+                currentNum = int(child.name)
+                if currentNum > maxNum:
+                    maxNum = currentNum
                     pthHighestDir = child
+            except Exception as exc:
+                stackTrace(exc)
+                print(f"failed to parse directory name {child.name} to int")
+                sys.exit(-1)
+
 
     if pthHighestDir is not None:
         mdFiles = []
