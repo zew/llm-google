@@ -11,6 +11,7 @@
 
     # create summary markdown files in ./chat-completions
     cls && python app.py --summaries
+    cls && python app.py --classify
 
 ```
 
