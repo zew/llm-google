@@ -217,7 +217,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet):
                   text=f"File {pthRel}:\n```{tp[0]} \n{fileCnt}\n```\n"
               )
             )
-            print(f"\t{tp[0]} file: {pthRel}")
+            print(f"\t{tp[0]:10} file: {pthRel}")
       except Exception as exc:
         stackTrace(exc)
 
