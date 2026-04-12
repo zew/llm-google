@@ -206,12 +206,15 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet):
            [ "Python"     , "*.py"   ],
            [ "JavaScript" , "*.js"   ],
            [ "HTML"       , "*.html" ],
-           [ "CSS"        , "*.css" ],
+           [ "CSS"        , "*.css"  ],
         ]
         for tp in fileTypesCode:
-          for idx1, pthPy in enumerate(dirChat.rglob(tp[1] )):
-            fileCnt = pthPy.read_text(encoding="utf-8")
-            pthRel  = pthPy.relative_to(dirChat)
+          for idx1, pthCode in enumerate( dirChat.rglob(tp[1] )):
+            if "extracted_blocks_" in str(pthCode):
+                print(f"\t{tp[0]:10} skipping {pthCode}")
+                continue
+            fileCnt = pthCode.read_text(encoding="utf-8")
+            pthRel  = pthCode.relative_to(dirChat)
             prts.append(
               types.Part.from_text(
                   text=f"File {pthRel}:\n```{tp[0]} \n{fileCnt}\n```\n"
