@@ -34,7 +34,7 @@ def createNewReq(inpPth, nextReqName):
     newReq = inpPth / nextReqName
     validReq = False
     if newReq.exists():
-        nt = newReq.read_text()
+        nt = newReq.read_text(encoding="utf-8")
         if len(nt) >= 8:
             validReq = True
     
