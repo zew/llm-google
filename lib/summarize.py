@@ -31,13 +31,14 @@ def createSummaries():
             chatNumStr = chatDir.name
             chatNum = int(chatNumStr)
         except Exception as exc:
-            stackTrace(exc)
+            # stackTrace(exc)
+            print(f"\t  skipping dir {chatDir.name}")
             continue
 
 
         existing = list(inpDir.glob(f"{chatNum:02d}-*.md"))
         if len(existing) > 0:
-            print(f"summary already exists for {chatNum:02d}, skipping.")
+            print(f"\t  summary already exists for {chatNum:02d}, skipping.")
             continue
 
 
