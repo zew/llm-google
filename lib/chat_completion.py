@@ -18,36 +18,51 @@ def breakoutBlocks(txt):
 
     blocks = {}
 
-
     bl = []
-    blockLg = None
-    insideBlock = False
+    curLg        = None
+    insideBlock  = False
+    curFn        = None
 
+
+    fileNamePattern = re.compile(r"File\s+`([^`]+)`:")
 
     lines = txt.splitlines()
     for idx1, ln in enumerate(lines):
 
         strippedLine = ln.strip()
 
+        # detect filename line
+        match = fileNamePattern.match(strippedLine)
+        if match:
+            curFn = match.group(1)
+            continue
+
         # detect start or end of code block
         if strippedLine.startswith("```"):
             fence = strippedLine[3:].strip()
+
             # opening block
             if not insideBlock:
                 insideBlock = True
-                blockLg = fence
-                if blockLg == "":
-                    blockLg = "plain"
-                blockLg = blockLg.lower()
+                curLg = fence
+                if curLg == "":
+                    curLg = "plain"
+                curLg = curLg.lower()
                 bl = []
 
             else:
                 # closing block
                 insideBlock = False
-                if blockLg not in blocks:
-                    blocks[blockLg] = []
-                blocks[blockLg].append("\n".join(bl))
-                blockLg = None
+
+                if curLg not in blocks:
+                    blocks[curLg] = []
+
+                blocks[curLg].append({
+                    "content": "\n".join(bl),
+                    "filename": curFn
+                })
+
+                curLg = None
                 bl = []
 
             continue
@@ -66,14 +81,26 @@ def embeddedBlocks(pth):
 
 
 def blocksStore(blocks, outDir):
+
     outDir = Path(outDir)
     outDir.mkdir(parents=True, exist_ok=True)
+
     for idx1, language in enumerate(blocks):
+
         blockList = blocks[language]
-        for idx2, block in enumerate(blockList):
-            fn  = f"{language}_block_{idx2 + 1}.{language}"
+
+        for idx2, blockObj in enumerate(blockList):
+
+            cnt = blockObj["content"]
+            fn  = blockObj["filename"]
+            if fn:
+                fn = Path(fn).name
+            else:
+                fn = f"{language}_block_{idx2 + 1}.{language}"
+
             pth = outDir / fn
-            pth.write_text(block, encoding="utf-8")
+            pth.write_text(cnt, encoding="utf-8")
+
 
 
 
