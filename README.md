@@ -10,7 +10,7 @@
     cls && python app.py --config=cartoon-heads  --cc=13
 
     # create summary markdown files in ./chat-completions
-    cls && python app.py --summaries
+    cls && python app.py --summarize
     cls && python app.py --classify
 
 ```

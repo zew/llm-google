@@ -1,5 +1,6 @@
 import sys
 import argparse
+import re
 
 from   pathlib  import Path
 
@@ -15,14 +16,14 @@ parser = argparse.ArgumentParser()
 parser.add_argument("--new",        action="store_true")
 parser.add_argument("--config",     type=str, default="coding")
 parser.add_argument("--cc",         type=int, default=None, help="number of chat completion, default is highest")
-parser.add_argument("--summaries",  action="store_true")
+parser.add_argument("--summarize",  action="store_true")
 parser.add_argument("--classify",   action="store_true")
 args = parser.parse_args()
 
 isNew        = args.new
 configSet    = args.config
 ccNum        = args.cc
-isSummaries  = args.summaries
+isSummarize  = args.summarize
 isClassify   = args.classify
 
 
@@ -32,7 +33,7 @@ if isClassify:
     sys.exit(0)
 
 
-if isSummaries:
+if isSummarize:
     from lib.summarize import createSummaries
     createSummaries()
     sys.exit(0)
@@ -60,7 +61,11 @@ if False and isNanoBanana:
 
 if isNew:
   try:
-    maxNum = int(Path(inpPth).name)
+    match = re.match(r"^(\d+)", Path(inpPth).name)
+    if match:
+        maxNum = int(match.group(1))
+    else:
+        maxNum = 0
     nextCC = f"{maxNum + 1:02d}"
 
     nextPth = Path(inpPth).parent / nextCC

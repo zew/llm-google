@@ -446,7 +446,8 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet):
       f.write(rsp)
 
     blocks = embeddedBlocks(pthMd)
-    if len(blocks)>1:
+    print(f" found {len(blocks)} blocks")
+    if len(blocks)>0:
       blocksStore(blocks, dirChat / f"extracted_blocks_{pthMd.stem}")
 
 

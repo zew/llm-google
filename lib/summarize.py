@@ -28,10 +28,12 @@ def createSummaries():
             continue
 
         try:
-            chatNumStr = chatDir.name
-            chatNum = int(chatNumStr)
+            match = re.match(r"^(\d+)", chatDir.name)
+            if not match:
+                continue
+            chatNum = int(match.group(1))
         except Exception as exc:
-            # stackTrace(exc)
+            stackTrace(exc)
             print(f"\t  skipping dir {chatDir.name}")
             continue
 
@@ -39,6 +41,16 @@ def createSummaries():
         existing = list(inpDir.glob(f"{chatNum:02d}-*.md"))
         if len(existing) > 0:
             print(f"\t  summary already exists for {chatNum:02d}, skipping.")
+            if chatDir.name == f"{chatNum:02d}":
+                try:
+                    slug = existing[0].stem.split("-", 1)[1] if "-" in existing[0].stem else "summary"
+                    newDirName = f"{chatNum:02d}-{slug}"
+                    newDirPath = inpDir / newDirName
+                    chatDir.rename(newDirPath)
+                    print(f"\t  renamed directory to {newDirName}")
+                except Exception as exc:
+                    stackTrace(exc)
+                    print(f"failed to rename existing directory {chatDir.name}")
             continue
 
 
@@ -115,6 +127,7 @@ def createSummaries():
                     print(chunk.text, end="")
         except Exception as exc:
             stackTrace(exc)
+            print(f"failed to generate summary stream for {chatNum:02d}")
             continue
 
         print("\n")
@@ -133,5 +146,12 @@ def createSummaries():
         try:
             summaryFilePath.write_text(rspText, encoding="utf-8")
             print(f"saved summary to {summaryFilePath}")
+            
+            newDirName = f"{chatNum:02d}-{slug}"
+            newDirPath = inpDir / newDirName
+            chatDir.rename(newDirPath)
+            print(f"renamed directory to {newDirName}")
         except Exception as exc:
             stackTrace(exc)
+            print(f"failed to save summary or rename directory for {chatNum:02d}")
+
