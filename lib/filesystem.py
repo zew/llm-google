@@ -13,7 +13,7 @@ from   lib.util       import stackTrace
 
 
 
-def openInVsCode(filePath):
+def openInVsCode(pth):
     try:
         vsCodeExe = shutil.which("code")
         if vsCodeExe is None:
@@ -23,11 +23,22 @@ def openInVsCode(filePath):
                 stackTrace(exc)
                 vsCodeExe = "code"
         
-        subprocess.run([vsCodeExe, str(filePath)])
+        pth = Path(pth)
+
+        projectPath = Path(__file__).resolve().parent.parent
+
+        # --- call VS Code ---
+        subprocess.run([
+            vsCodeExe,
+            "--reuse-window",
+            str(projectPath),
+            "--goto",
+            str(pth)
+        ])
+
     except Exception as exc:
         stackTrace(exc)
-        print(f"wanted to open vs code with file {filePath}")
-
+        print(f"wanted to open vs code with file {pth} and project path  {projectPath}")
 
 
 def createNewReq(inpPth, nextReqName):
