@@ -426,11 +426,14 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet):
           continue
       for idx1, part in enumerate(chunk.candidates[0].content.parts):
           if hasattr(part, "inline_data") and part.inline_data:
-              outPth = dirChat /  Path(f"output_{imgIdx:02}_degr{int(modelTemp*100):03}.png")
+              core = f"output_{imgIdx:02}_{int(modelTemp*100):03}degr"
               cntr = 0
-              while outPth.exists():
-                  cntr += 1
-                  outPth = outPth.with_name( f"{outPth.stem}_{cntr:02}{outPth.suffix}"  )
+              while True:
+                  outPth = dirChat /  Path(f"{core}_{cntr:02}.png")
+                  if outPth.exists():
+                    cntr += 1
+                  else:
+                    break
               outPth.write_bytes(part.inline_data.data)
               print(f"\nimage saved: {outPth}")
               imgIdx += 1
