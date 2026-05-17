@@ -404,7 +404,8 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet):
       top_k = myTopK,
 
       max_output_tokens = 32769,                      # 32769 is the MAX
-      response_modalities = ["TEXT", "IMAGE"],
+      # enforcing IMAGE only prevents the model from falling back to text explanations
+      response_modalities = ["IMAGE"],
       image_config=types.ImageConfig(
           aspect_ratio="1:1",
           image_size="1K",
@@ -432,6 +433,9 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet):
 
           # extracting text directly from the part avoids the SDK warning triggered by chunk.text
           if hasattr(part, "text") and part.text:
+              # flag unexpected text responses during image generation tasks
+              if isNanoBanana:
+                  print(f"\n[ERROR] API returned text instead of image: {part.text}")
               rsp += part.text
               print(part.text, end="")
 
@@ -483,6 +487,10 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet):
   except Exception as exc:
     stackTrace(exc)
     print("failed during generate_content_stream processing")
+
+  # alert if the image generation task completed without producing any images
+  if isNanoBanana and imgIdx == 0:
+      print("\n[ERROR] No image was returned by the API. The model failed to generate an image.")
 
 
   if rsp != "":
