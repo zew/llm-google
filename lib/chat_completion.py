@@ -250,6 +250,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet):
             print(f"\t{tp[0]:10} file: {pthRel}")
       except Exception as exc:
         stackTrace(exc)
+        print("failed to add coding files to parts")
 
 
       # add pdf files
@@ -267,6 +268,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet):
           print(f"\tpdf file: {pthRel}")
       except Exception as exc:
         stackTrace(exc)
+        print("failed to add pdf files to parts")
 
 
       # add image files
@@ -276,7 +278,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet):
           if pthImg.suffix.lower() in [".png", ".jpg", ".jpeg"]:
 
             if pthImg.name.startswith("output"):
-               print(f"skipping output from previous: {pthImg.name}")
+               print(f"\tskipping output from previous: {pthImg.name}")
                continue
 
             sz = pthImg.stat().st_size
@@ -303,6 +305,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet):
               print(f"\timage: {pthImg.name}")
       except Exception as exc:
         stackTrace(exc)
+        print("failed to add image files to parts")
 
       print(f"\ttotal img size { int(100*totalSize/1024/1024)/100 } MB" )
 
@@ -418,14 +421,22 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet):
       ):
 
       if chunk.text is not None:
-        rsp += chunk.text
-        print(chunk.text, end="")
+        if "there are non-text parts in the response" in chunk.text:
+          print("\tserver notice: response has images. ", end="")
+        else:
+          rsp += chunk.text
+          print(chunk.text, end="")
+
 
       if not chunk.candidates or not chunk.candidates[0].content or not chunk.candidates[0].content.parts:
           print("not chunk.candidates, chunk.candidates[0].content, chunk.candidates[0].content.parts")
           continue
+
+
       for idx1, part in enumerate(chunk.candidates[0].content.parts):
-          if hasattr(part, "inline_data") and part.inline_data:
+
+          # legacy inline_data where bytes are embedded directly
+          if hasattr(part, "inline_data") and part.inline_data and part.inline_data.data:
               core = f"output_{imgIdx:02}_{int(modelTemp*100):03}degr"
               cntr = 0
               while True:
@@ -439,8 +450,35 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet):
               imgIdx += 1
 
 
+          # handle new file_data where images are exposed as files in the response
+          elif hasattr(part, "file_data") and part.file_data and part.file_data.file_uri:
+              core = f"output_{imgIdx:02}_{int(modelTemp*100):03}degr"
+              cntr = 0
+              while True:
+                  outPth = dirChat /  Path(f"{core}_{cntr:02}.png")
+                  if outPth.exists():
+                    cntr += 1
+                  else:
+                    break
+              try:
+                  # download the actual bytes using the file_uri provided by the API
+                  fileBytes = client.files.download(name=part.file_data.file_uri)
+                  outPth.write_bytes(fileBytes)
+                  print(f"\nimage saved from file_data: {outPth}")
+                  imgIdx += 1
+              except Exception as exc:
+                  stackTrace(exc)
+                  print(f"failed to download file_data {part.file_data.file_uri}")
+
+
+          # debug unhandled parts to catch future API changes
+          elif not hasattr(part, "text") or not part.text:
+              print(f"\n[debug] unhandled part type: {part}")
+
+
   except Exception as exc:
     stackTrace(exc)
+    print("failed during generate_content_stream processing")
 
 
   if rsp != "":

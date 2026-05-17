@@ -121,7 +121,9 @@ def genChatCompletionNanoBanana(inpPth: Path):
             try:
 
                 print(f"\t    part #{idx1}")
-                if hasattr(part, "inline_data") and part.inline_data:
+                
+                # handle legacy inline_data where bytes are embedded directly
+                if hasattr(part, "inline_data") and part.inline_data and part.inline_data.data:
                     outPth = inpPth /  Path(f"out{imgIdx:02}_temp{int(modelTemp*100):03}.png")
                     cntr = 0
                     while outPth.exists():
@@ -130,5 +132,28 @@ def genChatCompletionNanoBanana(inpPth: Path):
                     outPth.write_bytes(part.inline_data.data)
                     print(f"\nimage saved: {outPth}")
                     imgIdx += 1        
+                    
+                # handle new file_data where images are exposed as files in the response
+                elif hasattr(part, "file_data") and part.file_data and part.file_data.file_uri:
+                    outPth = inpPth /  Path(f"out{imgIdx:02}_temp{int(modelTemp*100):03}.png")
+                    cntr = 0
+                    while outPth.exists():
+                        cntr += 1
+                        outPth = outPth.with_name( f"{outPth.stem}_{cntr:02}{outPth.suffix}"  )
+                    try:
+                        # download the actual bytes using the file_uri provided by the API
+                        fileBytes = client.files.download(name=part.file_data.file_uri)
+                        outPth.write_bytes(fileBytes)
+                        print(f"\nimage saved from file_data: {outPth}")
+                        imgIdx += 1
+                    except Exception as exc:
+                        stackTrace(exc)
+                        print(f"failed to download file_data {part.file_data.file_uri}")
+                        
+                # debug unhandled parts to catch future API changes
+                elif not hasattr(part, "text") or not part.text:
+                    print(f"\n[debug] unhandled part type: {part}")
+                    
             except Exception as exc:
                 stackTrace(exc)
+                print(f"failed to process part #{idx1}")
