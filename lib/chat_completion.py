@@ -410,7 +410,17 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet):
           aspect_ratio="1:1",
           image_size="1K",
           output_mime_type="image/png",
-      ),
+      )
+
+
+      # if image generation fails:
+      imgDbg = False
+      if imgDbg:
+        cfg.response_modalities = ["TEXT", "IMAGE"],
+        prt = types.Part.from_text(
+            text= """Include a short comment before the image explaining your reasoning or any issues you had with this request."""
+        )
+        prts.append(prt)
     )
 
 
