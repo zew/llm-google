@@ -237,6 +237,9 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet):
         ]
         for tp in fileTypesCode:
           for idx1, pthCode in enumerate( dirChat.rglob(tp[1] )):
+            if "input_helpers" in str(pthCode):
+                print(f"\t{tp[0]:10} skipping {pthCode}")
+                continue
             if "extracted_blocks_" in str(pthCode):
                 print(f"\t{tp[0]:10} skipping {pthCode}")
                 continue
@@ -420,14 +423,6 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet):
           contents = cnts,
       ):
 
-      if chunk.text is not None:
-        if "there are non-text parts in the response" in chunk.text:
-          print("\tserver notice: response has images. ", end="")
-        else:
-          rsp += chunk.text
-          print(chunk.text, end="")
-
-
       if not chunk.candidates or not chunk.candidates[0].content or not chunk.candidates[0].content.parts:
           print("not chunk.candidates, chunk.candidates[0].content, chunk.candidates[0].content.parts")
           continue
@@ -435,8 +430,15 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet):
 
       for idx1, part in enumerate(chunk.candidates[0].content.parts):
 
+          # extracting text directly from the part avoids the SDK warning triggered by chunk.text
+          if hasattr(part, "text") and part.text:
+              rsp += part.text
+              print(part.text, end="")
+
+
+
           # legacy inline_data where bytes are embedded directly
-          if hasattr(part, "inline_data") and part.inline_data and part.inline_data.data:
+          elif hasattr(part, "inline_data") and part.inline_data and part.inline_data.data:
               core = f"output_{imgIdx:02}_{int(modelTemp*100):03}degr"
               cntr = 0
               while True:
@@ -448,6 +450,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet):
               outPth.write_bytes(part.inline_data.data)
               print(f"\nimage saved: {outPth}")
               imgIdx += 1
+
 
 
           # handle new file_data where images are exposed as files in the response
@@ -474,6 +477,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet):
           # debug unhandled parts to catch future API changes
           elif not hasattr(part, "text") or not part.text:
               print(f"\n[debug] unhandled part type: {part}")
+
 
 
   except Exception as exc:
