@@ -407,9 +407,10 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet):
       # enforcing IMAGE only prevents the model from falling back to text explanations
       response_modalities = ["IMAGE"],
       image_config=types.ImageConfig(
-          aspect_ratio="1:1",
-          image_size="1K",
-          output_mime_type="image/png",
+          aspect_ratio      =  "1:1",
+          # aspect_ratio      =  "auto",   # invalid argument
+          image_size        =  "1K",
+          output_mime_type  =  "image/png",
       ),
     )
     # if image generation fails:
