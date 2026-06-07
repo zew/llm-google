@@ -13,6 +13,9 @@
     cls && python app.py --summarize
     cls && python app.py --classify
 
+    # include all archived markdown files from same config
+    cls && python app.py --full-context
+
 ```
 
 * Biographical or coding context

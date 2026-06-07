@@ -104,7 +104,7 @@ def blocksStore(blocks, outDir):
 
 
 
-def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet):
+def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=False):
 
 
 
@@ -195,6 +195,46 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet):
   print(f"context is: {dbg}")
 
 
+  arcCtx = ""
+  if isFullCtx:
+      try:
+          arcDir = Path("chat-compl-archive") / configSet
+          if arcDir.exists():
+              arcChats = []
+              for idx1, childDir in enumerate(arcDir.iterdir()):
+                  # skipping direct children files (summaries), only processing directories
+                  if not childDir.is_dir():
+                      continue
+                  
+                  mds = []
+                  # sorting ensures chronological order if files are named req1, rsp1, etc.
+                  mdFiles = list(childDir.glob("*.md"))
+                  def numericKey(pth):
+                      match = re.search(r"(\d+)", pth.stem)
+                      if match:
+                          return int(match.group(1))
+                      return 0
+                  mdFiles.sort(key=numericKey)
+
+                  for idx2, mdFile in enumerate(mdFiles):
+                      mdTxt = mdFile.read_text(encoding="utf-8").strip()
+                      if mdTxt != "":
+                          mds.append(f"File: {mdFile.name}\n{mdTxt}")
+                  
+                  if len(mds) > 0:
+                      # wrapping each archived chat in XML tags helps the LLM isolate distinct historical sessions
+                      joinedMds = "\n---\n".join(mds)
+                      arcChats.append(f"<archived_chat directory=\"{childDir.name}\">\n{joinedMds}\n</archived_chat>")
+              
+              if len(arcChats) > 0:
+                  # wrapping the entire archive block prevents it from bleeding into the current request instructions
+                  joinedChats = "\n\n".join(arcChats)
+                  arcCtx = f"<archived_context>\nThe following are previous, resolved chat sessions for context:\n\n{joinedChats}\n</archived_context>\n\n"
+                  print(f"\t  loaded {len(arcChats)} archived chats for full context")
+      except Exception as exc:
+          stackTrace(exc)
+          print("failed to load archive context")
+
 
   # build chat completion
   #    cnts = [
@@ -218,10 +258,20 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet):
         types.Part.from_text(
             text= cntSysPrompt
         ),
+      ]
+
+      if arcCtx != "":
+          prts.append(
+              types.Part.from_text(
+                  text= arcCtx
+              )
+          )
+
+      prts.append(
         types.Part.from_text(
             text= txt
-        ),
-      ]
+        )
+      )
 
 
       # Reference uploaded python or images by natural language  "In the first image...",

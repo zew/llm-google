@@ -18,6 +18,7 @@ parser.add_argument("--config",     type=str, default="coding")
 parser.add_argument("--cc",         type=int, default=None, help="number of chat completion, default is highest")
 parser.add_argument("--summarize",  action="store_true")
 parser.add_argument("--classify",   action="store_true")
+parser.add_argument("--full-context", action="store_true")
 args = parser.parse_args()
 
 isNew        = args.new
@@ -25,6 +26,7 @@ configSet    = args.config
 ccNum        = args.cc
 isSummarize  = args.summarize
 isClassify   = args.classify
+isFullCtx    = args.full_context
 
 
 if isClassify:
@@ -76,7 +78,7 @@ if isNew:
     print(f"failed to create new request directory and file")
 
 
-rspLast = genCC(inpPth, fSeq, nextReq, nextRsp, configSet)
+rspLast = genCC(inpPth, fSeq, nextReq, nextRsp, configSet, isFullCtx)
 
 
 
