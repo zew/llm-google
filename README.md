@@ -14,7 +14,7 @@
     cls && python app.py --classify
 
     # include all archived markdown files from same config
-    cls && python app.py --full-context
+    cls && python app.py  --config=family --full-context
 
 ```
 
