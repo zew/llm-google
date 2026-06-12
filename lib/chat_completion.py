@@ -161,6 +161,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
 
   if not pthCfg.exists():
       print(f"config file {pthCfg} does not exist '{fnCfg}'.")
+      (dirChat / "set.cfg").unlink()
       sys.exit(-1)
   with pthCfg.open("r", encoding="utf-8") as fileHandle:
       cfg = json.load(fileHandle)
