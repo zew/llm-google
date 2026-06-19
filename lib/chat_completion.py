@@ -104,7 +104,7 @@ def blocksStore(blocks, outDir):
 
 
 
-def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=False):
+def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=False, isGrounding=False):
 
 
 
@@ -173,6 +173,11 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
   myTopP       = cfg.get("top_p", myTopP)
   myTopK       = cfg.get("top_k", myTopK)
   rspFormat    = cfg.get("response_format", rspFormat)
+  useGrounding = cfg.get("use_grounding", False)
+
+  # overriding config with command line switch
+  if isGrounding:
+      useGrounding = True
 
   print(f"\t  is_nano_banana     {isNanoBanana}")
   print(f"\t  model              {mdl}")
@@ -180,6 +185,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
   print(f"\t    top_p  {myTopP}")
   print(f"\t    top_k  {myTopK}")
   print(f"\t  rspFormat          {rspFormat}")
+  print(f"\t  useGrounding       {useGrounding}")
 
 
   # system prompt
@@ -404,19 +410,21 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
   print("done")
 
 
-
-  tools = [
-    types.Tool(
-       google_search=types.GoogleSearch(
-            # `dynamic_threshold`  -  float between 0.0 and 1.0
-            #   higher threshold  =>   model search only when it is highly uncertain
-            dynamic_retrieval_config=types.DynamicRetrievalConfig(
-                mode="MODE_DYNAMIC",
-                dynamic_threshold=0.03
-            )          
-       ),
-    ),
-  ]
+  # building tools list conditionally based on config and cli
+  tools = []
+  if useGrounding:
+    tools = [
+        types.Tool(
+            google_search=types.GoogleSearch(
+                # `dynamic_threshold`  -  float between 0.0 and 1.0
+                #   higher threshold  =>   model search only when it is highly uncertain
+                dynamic_retrieval_config=types.DynamicRetrievalConfig(
+                    mode="MODE_DYNAMIC",
+                    dynamic_threshold=0.03
+                )
+            ),
+        ),
+    ]
 
   mySafety = [
     types.SafetySetting(
@@ -447,7 +455,9 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
 
     response_mime_type = rspFormat,
 
-    tools = tools,
+    # passing None if empty to avoid API validation errors
+    tools = tools if len(tools) > 0 else None,
+
     thinking_config=types.ThinkingConfig(
       thinking_level="HIGH",
     ),

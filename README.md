@@ -1,41 +1,106 @@
 # Chat completion for google LLMs
 
 ```bash
-    cls && python app.py
+    # start new chat completion, opening req01.md
     cls && python app.py --new
+    # request most recent req[XX].md - or create empty new one
+    cls && python app.py
+
+
     cls && python app.py --config=coding
     cls && python app.py --config=bio
+    cls && python app.py --config=family
+
+
+    # image tasks - try on clothes - create transcript from cartoon images - "concept art
     cls && python app.py --config=nano-banana
-    cls && python app.py --config=data-cleansing
     cls && python app.py --config=cartoon-heads  --cc=13
 
-    # create summary markdown files in ./chat-completions
+
+    # modifiers
+    # ======================
+
+    # enable "grounding" of results with google search
+    cls && python app.py --config=coding  --grounding
+
+    # include all archived markdown files from same config for a wide discussion
+    cls && python app.py --config=family --full-context
+
+    # create summary in directory name - and markdown  files in ./chat-completions
     cls && python app.py --summarize
+
+
+    # organizers
+    # ======================
+
+    # move into subfolders of archive based on topic
     cls && python app.py --classify
 
-    # include all archived markdown files from same config
-    cls && python app.py  --config=family --full-context
 
 ```
 
 # Features
 
-* Guidance - tightly control inputs and directions
-    * Raw access without legal filters
-        * Switch off parental controls and patronizing lecturing
+* Improving guidance
+    * Tightly control thought directions
+    * Tightly control input
+
+    * Enable raw access to models
+        * No legal filters
+        * No lectures on "consult your doctor..." or "dont use matches in gas tanks"
+        * Switch off parental controls
+
     * Dedicated system prompts per research area - or personal interest area
-    * Dedicated file upload
-        * Or upload an entire directory of conversations
-    * No "automatic changes" - decide every change
-    * Specify variance / temperature - majority consensus - vs minority voices
-    * Unique: "Grounding" aktuelle Google Search Inhalte einbeziehen.
+        * Grow and fine-tune as you progress
+
+    * Dedicated but comfortable file upload
+        * You choose, which parts of your research project you submit
+        * Comfortable
+            * All python files in folder tree
+            * All HTML, JS or CSS files in folder tree
+
+    * Optionally: Upload topic history directory of conversations
+      (for wide ranging inquiries)
 
 
-* Sorting by config
+* Everything on _your_ hard disk, everything in _text_ files or images
+
+* `Almost` vendor independent
+
+* Every chat completion gets a subdirectory
+   containing requests and responses - `req[C].md` `rsp[C].md`
+
+* No "automatic" changes to your texts or code
+    * You should check and decide _every_ change
+    * Using VS Code Diff view from the IT world
+
+* Specify variance / temperature
+    * Want majority consensus - or want minority voices
+
+
+* Allow URL access
+    * Reduces privacy (but additional revelation is small)
+    * Useful when evaluating ebay offerings
+    * Dentist evaluations
+    * Amazon reviews
+    * Evaluating multi-page infos
+
+* "Grounding" - include current Google Search results contents into the thinking.
+    * Reduces privacy
+    * Only on Google Gemini AI
+    * Helpful for policy research (recent pension debate)
+    * Helpful for purchasing decisions (current products and offerings)
+    * _Required_ for many coding requests - avoid outdated code
+
+* Extract document data into a table (so called "json schema tool")
+    * Imagine this [children toy](https://www.amazon.de/dp/B0GX6H651J)
+    * The `JSON schema` verbally describes the shapes
+    * The LLM allocates the numbers found into the correct holes
 
 * Summary of chat completion in directory name
 
-* Every chat completion gets a subdir containing requests and responses - `req[C].md` `rsp[C].md`
+* Sorting by config
+
 
 
 
