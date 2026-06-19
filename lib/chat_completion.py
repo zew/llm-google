@@ -206,7 +206,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
                   # skipping direct children files (summaries), only processing directories
                   if not childDir.is_dir():
                       continue
-                  
+
                   mds = []
                   # sorting ensures chronological order if files are named req1, rsp1, etc.
                   mdFiles = list(childDir.glob("*.md"))
@@ -221,12 +221,12 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
                       mdTxt = mdFile.read_text(encoding="utf-8").strip()
                       if mdTxt != "":
                           mds.append(f"File: {mdFile.name}\n{mdTxt}")
-                  
+
                   if len(mds) > 0:
                       # wrapping each archived chat in XML tags helps the LLM isolate distinct historical sessions
                       joinedMds = "\n---\n".join(mds)
                       arcChats.append(f"<archived_chat directory=\"{childDir.name}\">\n{joinedMds}\n</archived_chat>")
-              
+
               if len(arcChats) > 0:
                   # wrapping the entire archive block prevents it from bleeding into the current request instructions
                   joinedChats = "\n\n".join(arcChats)
@@ -406,7 +406,16 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
 
 
   tools = [
-    types.Tool(google_search=types.GoogleSearch()),
+    types.Tool(
+       google_search=types.GoogleSearch(
+            # `dynamic_threshold`  -  float between 0.0 and 1.0
+            #   higher threshold  =>   model search only when it is highly uncertain
+            dynamic_retrieval_config=types.DynamicRetrievalConfig(
+                mode="MODE_DYNAMIC",
+                dynamic_threshold=0.03
+            )          
+       ),
+    ),
   ]
 
   mySafety = [
@@ -442,6 +451,10 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
     thinking_config=types.ThinkingConfig(
       thinking_level="HIGH",
     ),
+
+    # preventing model from cutting answers short
+    presence_penalty  = 0.1,
+    frequency_penalty = 0.1,
   )
 
 
@@ -489,10 +502,11 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
           continue
 
 
+      # text extraction
       for idx1, part in enumerate(chunk.candidates[0].content.parts):
 
           # extracting text directly from the part avoids the SDK warning triggered by chunk.text
-          if hasattr(part, "text") and part.text:
+          if   hasattr(part, "text") and part.text:
               # flag unexpected text responses during image generation tasks
               if isNanoBanana:
                   print(f"\n[ERROR] API returned text instead of image: {part.text}")
@@ -541,6 +555,19 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
           # debug unhandled parts to catch future API changes
           elif not hasattr(part, "text") or not part.text:
               print(f"\n[debug] unhandled part type: {part}")
+
+
+      # extracting grounding metadata
+      if hasattr(chunk.candidates[0], "grounding_metadata") and chunk.candidates[0].grounding_metadata:
+          meta = chunk.candidates[0].grounding_metadata
+          if hasattr(meta, "grounding_chunks") and meta.grounding_chunks:
+            print("\nfound grounding sources")
+            rsp += "\n\n## Grounding Sources\n"
+            for idx2, gChunk in enumerate(meta.grounding_chunks):
+              if hasattr(gChunk, "web") and gChunk.web and hasattr(gChunk.web, "uri"):
+                rsp += f"\t{idx2}: {gChunk.web.uri}\n"
+
+
 
 
 

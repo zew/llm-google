@@ -18,17 +18,26 @@
 
 ```
 
-* Biographical or coding context
-    * Todo: How to switch
+# Features
 
+* Guidance - tightly control inputs and directions
+    * Raw access without legal filters
+        * Switch off parental controls and patronizing lecturing
+    * Dedicated system prompts per research area - or personal interest area
+    * Dedicated file upload
+        * Or upload an entire directory of conversations
+    * No "automatic changes" - decide every change
+    * Specify variance / temperature - majority consensus - vs minority voices
+    * Unique: "Grounding" aktuelle Google Search Inhalte einbeziehen.
+
+
+* Sorting by config
+
+* Summary of chat completion in directory name
 
 * Every chat completion gets a subdir containing requests and responses - `req[C].md` `rsp[C].md`
 
 
-* Todo: nano banana imaging usage
 
 
-* Todo: better "mini map" of existing chat completions
-
-* 
 
