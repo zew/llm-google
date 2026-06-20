@@ -413,15 +413,15 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
   # building tools list conditionally based on config and cli
   tools = []
   if useGrounding:
+    # `dynamic_threshold`  -  float between 0.0 and 1.0
+    #   higher threshold  =>   model search only when it is highly uncertain
     tools = [
         types.Tool(
             google_search=types.GoogleSearch(
-                # `dynamic_threshold`  -  float between 0.0 and 1.0
-                #   higher threshold  =>   model search only when it is highly uncertain
-                dynamic_retrieval_config=types.DynamicRetrievalConfig(
-                    mode="MODE_DYNAMIC",
-                    dynamic_threshold=0.03
-                )
+                # dynamic_retrieval_config=types.DynamicRetrievalConfig(
+                #     mode="MODE_DYNAMIC",
+                #     dynamic_threshold=0.03
+                # )
             ),
         ),
     ]
@@ -564,7 +564,9 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
 
           # debug unhandled parts to catch future API changes
           elif not hasattr(part, "text") or not part.text:
-              print(f"\n[debug] unhandled part type: {part}")
+              print(f"\n[debug] unhandled part")
+              part.thought_signature = None
+              print(f"{part}")
 
 
       # extracting grounding metadata
