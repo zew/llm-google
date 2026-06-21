@@ -3,3 +3,7 @@
 pip install google-genai
 
 # 2026-05-17:  google_genai-2.3.0
+
+
+pip install pyinstaller
+# pyinstaller --onefile app.py
