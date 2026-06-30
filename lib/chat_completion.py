@@ -589,6 +589,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
   except Exception as exc:
     stackTrace(exc)
     print("[chat_completion] failed during generate_content_stream processing")
+    print("[chat_completion] req-x.md file perhaps empty?")
 
   # alert if the image generation task completed without producing any images
   if isNanoBanana and imgIdx == 0:
