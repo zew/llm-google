@@ -240,7 +240,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
                   print(f"\t  loaded {len(arcChats)} archived chats for full context")
       except Exception as exc:
           stackTrace(exc)
-          print("failed to load archive context")
+          print("[chat_completion] failed to load archive context")
 
 
   # build chat completion
@@ -250,6 +250,10 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
   #      Path("req2.md").read_text(),
   #    ]
   cnts = []
+
+  # LAST message gets files attached - important for uploading changed code
+  lastIdx = len(fileSeq) - 1
+
   for idx, pthMarkdown in enumerate(fileSeq):
 
     txt = pthMarkdown.read_text(encoding="utf-8").strip()
@@ -258,14 +262,16 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
       print(f"skipping empty file {pthMarkdown}")
       continue
 
+    prts = []
+
     if idx == 0:
 
-      prts = [
-        # first element - prepend context
+      # first element - prepend context
+      prts.append(
         types.Part.from_text(
             text= cntSysPrompt
-        ),
-      ]
+        )
+      )
 
       if arcCtx != "":
           prts.append(
@@ -274,15 +280,18 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
               )
           )
 
-      prts.append(
-        types.Part.from_text(
-            text= txt
-        )
+    prts.append(
+      types.Part.from_text(
+          text= txt
       )
+    )
 
+
+    # attaching files ONLY to the latest user request prevents history rewriting
+    # and ensures the LLM evaluates the current file state against the new question
+    if idx == lastIdx:
 
       # Reference uploaded python or images by natural language  "In the first image...",
-
 
       # add coding files - append to main text
       try:
@@ -291,9 +300,11 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
            [ "JavaScript" , "*.js"   ],
            [ "HTML"       , "*.html" ],
            [ "CSS"        , "*.css"  ],
+           [ "CSV"        , "*.csv"  ],
         ]
         for tp in fileTypesCode:
-          for idx1, pthCode in enumerate( dirChat.rglob(tp[1] )):
+          matchedFiles = list( dirChat.rglob(tp[1]) )
+          for idx1, pthCode in enumerate(matchedFiles):
             if "input_helpers" in str(pthCode):
                 print(f"\t{tp[0]:10} skipping {pthCode}")
                 continue
@@ -310,12 +321,13 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
             print(f"\t{tp[0]:10} file: {pthRel}")
       except Exception as exc:
         stackTrace(exc)
-        print("failed to add coding files to parts")
+        print("[chat_completion] failed to add coding files to parts")
 
 
       # add pdf files
       try:
-        for idx1, pthPdf in enumerate(dirChat.glob("*.pdf")):
+        matchedPdfs = list( dirChat.glob("*.pdf") )
+        for idx1, pthPdf in enumerate(matchedPdfs):
           pthRel  = pthPdf.relative_to(dirChat)
           bts = pthPdf.read_bytes()
           mimeType = "application/pdf"
@@ -328,13 +340,15 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
           print(f"\tpdf file: {pthRel}")
       except Exception as exc:
         stackTrace(exc)
-        print("failed to add pdf files to parts")
+        print("[chat_completion] failed to add pdf files to parts")
 
 
       # add image files
       totalSize = 0
       try:
-        for idx1, pthImg in enumerate(dirChat.iterdir()):
+        matchedImgs = list( dirChat.iterdir() )
+        for idx1, pthImg in enumerate(matchedImgs):
+
           if pthImg.suffix.lower() in [".png", ".jpg", ".jpeg"]:
 
             if pthImg.name.startswith("output"):
@@ -365,30 +379,19 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
               print(f"\timage: {pthImg.name}")
       except Exception as exc:
         stackTrace(exc)
-        print("failed to add image files to parts")
+        print("[chat_completion] failed to add image files to parts")
 
       print(f"\ttotal img size { int(100*totalSize/1024/1024)/100 } MB" )
 
 
-      el =  types.Content(
-        role="user",
-        parts=prts
-      )
+    rl = "user"
+    if idx % 2 == 1:
+       rl = "assistant"
 
-
-
-    else:
-      rl = "user"
-      if idx%2 == 1:
-         rl = "assistant"
-      el =  types.Content(
-        role=rl,
-        parts=[
-          types.Part.from_text(
-              text= txt
-          ),
-        ]
-      )
+    el =  types.Content(
+      role=rl,
+      parts=prts
+    )
 
     cnts.append(el)
 
@@ -559,7 +562,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
                   imgIdx += 1
               except Exception as exc:
                   stackTrace(exc)
-                  print(f"failed to download file_data {part.file_data.file_uri}")
+                  print(f"[chat_completion] failed to download file_data {part.file_data.file_uri}")
 
 
           # debug unhandled parts to catch future API changes
@@ -585,7 +588,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
 
   except Exception as exc:
     stackTrace(exc)
-    print("failed during generate_content_stream processing")
+    print("[chat_completion] failed during generate_content_stream processing")
 
   # alert if the image generation task completed without producing any images
   if isNanoBanana and imgIdx == 0:
