@@ -39,6 +39,22 @@
 
 ```
 
+## File uploads
+
+* HTML, JavaScript, Python, CSS and CSV
+    * All files in `chat dir` and its subtree
+    * Skipping `./extracted_blocks_`  and   `./input_helpers`
+
+
+* PDF, Markdown
+    * All files in subdir `./context` and its subtree
+
+* JPG, PNG
+    * All files in `chat dir`, only direct children
+    * Skipping `./output*`
+
+
+
 # Features
 
 * Improving guidance
@@ -100,8 +116,6 @@
 * Summary of chat completion in directory name
 
 * Sorting by config
-
-
 
 
 

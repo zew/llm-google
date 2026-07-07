@@ -287,8 +287,9 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
     )
 
 
-    # attaching files ONLY to the latest user request prevents history rewriting
-    # and ensures the LLM evaluates the current file state against the new question
+    # attaching files ONLY to the latest user request
+    #   preventing  "history rewriting" ?
+    #   making sure the LLM evaluates the current file state against the new question
     if idx == lastIdx:
 
       # Reference uploaded python or images by natural language  "In the first image...",
@@ -304,15 +305,15 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
         ]
         for tp in fileTypesCode:
           matchedFiles = list( dirChat.rglob(tp[1]) )
-          for idx1, pthCode in enumerate(matchedFiles):
-            if "input_helpers" in str(pthCode):
-                print(f"\t{tp[0]:10} skipping {pthCode}")
+          for idx1, pthF in enumerate(matchedFiles):
+            if "input_helpers" in str(pthF):
+                print(f"\t{tp[0]:10} skipping {pthF}")
                 continue
-            if "extracted_blocks_" in str(pthCode):
-                print(f"\t{tp[0]:10} skipping {pthCode}")
+            if "extracted_blocks_" in str(pthF):
+                print(f"\t{tp[0]:10} skipping {pthF}")
                 continue
-            fileCnt = pthCode.read_text(encoding="utf-8")
-            pthRel  = pthCode.relative_to(dirChat)
+            fileCnt = pthF.read_text(encoding="utf-8")
+            pthRel  = pthF.relative_to(dirChat)
             prts.append(
               types.Part.from_text(
                   text=f"File {pthRel}:\n```{tp[0]} \n{fileCnt}\n```\n"
@@ -323,24 +324,37 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
         stackTrace(exc)
         print("[chat_completion] failed to add coding files to parts")
 
-
-      # add pdf files
+      # add context files
+      dirContext = dirChat / "context"
       try:
-        matchedPdfs = list( dirChat.glob("*.pdf") )
-        for idx1, pthPdf in enumerate(matchedPdfs):
-          pthRel  = pthPdf.relative_to(dirChat)
-          bts = pthPdf.read_bytes()
-          mimeType = "application/pdf"
-          prts.append(
-            types.Part.from_bytes(
-                data=bts,
-                mime_type=mimeType,
+        fileTypesCode = [
+            [ "PDF"                  , "*.pdf"    , "application/pdf"                                                              ],
+            [ "Markdown"             , "*.md"     , "text/plain"                                                                   ],
+
+            # These are not processed by Google AI
+            #   use scripts/offfice-to-pdf.py
+
+            # [ "Microsoft Word"       , "*.docx"   , "application/vnd.openxmlformats-officedocument.wordprocessingml.document"     ],
+            # [ "Microsoft Powerpoint" , "*.pptx"   , "application/vnd.openxmlformats-officedocument.presentationml.presentation"   ],
+           ]
+        for tp in fileTypesCode:
+          matchedFiles = list( dirContext.rglob(tp[1]) )
+          for idx1, pthF in enumerate(matchedFiles):
+            pthRel  = pthF.relative_to(dirContext)
+            bts = pthF.read_bytes()
+            prts.append(
+                types.Part.from_bytes(
+                    data=bts,
+                    mime_type=tp[2],
+                )
             )
-          )
-          print(f"\tpdf file: {pthRel}")
+            print(f"\t{tp[0]:10} file: {pthRel}")
+
       except Exception as exc:
         stackTrace(exc)
-        print("[chat_completion] failed to add pdf files to parts")
+        print("[chat_completion] failed to add coding files to parts")
+
+
 
 
       # add image files
