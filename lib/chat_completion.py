@@ -115,7 +115,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
 
        gemini-3.1-pro-preview               1M context window, advanced reasoning, coding. 64k output tokens
        gemini-3-flash-preview               strong in coding, less reasoning depth, close to pro
-       gemini-3.1-flash-lite-preview        Cost-efficient, fast, high-volume.
+       gemini-3.1-flash-lite                Cost-efficient, fast, high-volume.
        gemini-3.1-pro-preview-customtools   specifically for bash and custom tools.
 
        gemini-2.5-pro, gemini-2.5-flash, gemini-2.5-flash-lite

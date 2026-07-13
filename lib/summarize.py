@@ -118,7 +118,7 @@ def createSummaries():
         rspText = ""
         try:
             for chunk in client.models.generate_content_stream(
-                model="gemini-3.1-flash-lite-preview",
+                model="gemini-3.1-flash-lite",
                 config=cfg,
                 contents=cnts,
             ):
