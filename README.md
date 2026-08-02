@@ -13,7 +13,7 @@
 
 
     # image tasks - try on clothes - create transcript from cartoon images - "concept art
-    cls && python app.py --config=nano-banana
+    cls && python app.py --config=image-creation
     cls && python app.py --config=cartoon-heads  --cc=13
 
 
