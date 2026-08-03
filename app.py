@@ -1,3 +1,4 @@
+# File: app.py
 import sys
 import argparse
 import re
@@ -75,6 +76,11 @@ if isNew:
     nextPth = Path(inpPth).parent / nextCC
     nextPth.mkdir(parents=True, exist_ok=True)
     createNewReq(nextPth, "req1.md")
+
+    pthCfg = nextPth / "set.cfg"
+    if not pthCfg.exists():
+        pthCfg.write_text(configSet, encoding="utf-8")
+
   except Exception as exc:
     stackTrace(exc)
     print(f"failed to create new request directory and file")
@@ -87,5 +93,5 @@ rspLast = genCC(inpPth, fSeq, nextReq, nextRsp, configSet, isFullCtx, isGroundin
 # create slug
 if len(fSeq) > 0:
     pass
-    # use --summaries 
+    # use --summaries
     # buildSlugExt(fSeq[0])
