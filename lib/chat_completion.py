@@ -24,6 +24,7 @@ def breakoutBlocks(txt):
     curFn        = None
 
 
+    # regex to extract the filename specified in the markdown code block header
     fileNamePattern = re.compile(r"File\s+`([^`]+)`:")
 
     lines = txt.splitlines()
@@ -144,9 +145,9 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
 
 
   if  (dirChat / "set.cfg").exists():
-      configSet = (dirChat / "set.cfg").read_text()
+      configSet = (dirChat / "set.cfg").read_text(encoding="utf-8")
   else:
-      (dirChat / "set.cfg").write_text(configSet)
+      (dirChat / "set.cfg").write_text(configSet, encoding="utf-8")
 
 
   fnCfg = Path(configSet)
@@ -194,7 +195,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
   if not pthSysPrompt.exists():
       print(f"system prompt file {pthSysPrompt} does not exist.")
       sys.exit(-1)
-  cntSysPrompt = pthSysPrompt.read_text()
+  cntSysPrompt = pthSysPrompt.read_text(encoding="utf-8")
   dbg = cntSysPrompt.replace('\n', ' ',-1)
   dbg = re.sub(r'\s+', ' ', dbg)  # condense spaces
   dbg = dbg[:144]
@@ -217,6 +218,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
                   # sorting ensures chronological order if files are named req1, rsp1, etc.
                   mdFiles = list(childDir.glob("*.md"))
                   def numericKey(pth):
+                      # extracting numeric sequence from filename to maintain conversation order
                       match = re.search(r"(\d+)", pth.stem)
                       if match:
                           return int(match.group(1))

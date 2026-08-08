@@ -66,6 +66,7 @@ if False and isNanoBanana:
 
 if isNew:
   try:
+    # extracting the numeric prefix from the current directory name to increment it
     match = re.match(r"^(\d+)", Path(inpPth).name)
     if match:
         maxNum = int(match.group(1))
@@ -75,11 +76,13 @@ if isNew:
 
     nextPth = Path(inpPth).parent / nextCC
     nextPth.mkdir(parents=True, exist_ok=True)
-    createNewReq(nextPth, "req1.md")
 
+    # writing config file
     pthCfg = nextPth / "set.cfg"
     if not pthCfg.exists():
         pthCfg.write_text(configSet, encoding="utf-8")
+
+    createNewReq(nextPth, "req1.md")
 
   except Exception as exc:
     stackTrace(exc)
