@@ -20,7 +20,7 @@ parser.add_argument("--cc",         type=int, default=None, help="number of chat
 parser.add_argument("--summarize",  action="store_true")
 parser.add_argument("--classify",   action="store_true")
 parser.add_argument("--full-context", action="store_true")
-parser.add_argument("--grounding",  action="store_true")
+parser.add_argument("--grounding",  action="store_true", default=False)
 args = parser.parse_args()
 
 isNew        = args.new
