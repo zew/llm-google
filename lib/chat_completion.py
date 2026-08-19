@@ -520,12 +520,21 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
   rsp = ""
   imgIdx = 0
   try:
-    for chunk in client.models.generate_content_stream(
-          model    = mdl,
-          config   = cfg,
-          contents = cnts,
-      ):
+    
+    # Replacing generate_content_stream - 2026-08
 
+    # Split history
+    history = cnts[:-1]
+    latest_message_parts = cnts[-1].parts
+    # Initialize a stateful chat session which properly supports AFC
+    chat = client.chats.create(
+        model=mdl,
+        config=cfg,
+        history=history
+    )
+    # latest message - stream through chat session
+    for chunk in chat.send_message_stream(latest_message_parts):
+ 
       if not chunk.candidates or not chunk.candidates[0].content or not chunk.candidates[0].content.parts:
           print("not chunk.candidates, chunk.candidates[0].content, chunk.candidates[0].content.parts")
           continue
