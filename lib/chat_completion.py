@@ -188,6 +188,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
   print(f"\t    top_k  {myTopK}")
   print(f"\t  rspFormat          {rspFormat}")
   print(f"\t  useGrounding       {useGrounding}")
+  print(f"\t  useUrlContext      {useUrlContext}")
 
 
   # system prompt
@@ -462,16 +463,16 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
   mySafety = [
     types.SafetySetting(
         category="HARM_CATEGORY_HATE_SPEECH",
-        threshold="OFF"
+        threshold="BLOCK_NONE"
     ),types.SafetySetting(
         category="HARM_CATEGORY_DANGEROUS_CONTENT",
-        threshold="OFF"
+        threshold="BLOCK_NONE"
     ),types.SafetySetting(
         category="HARM_CATEGORY_SEXUALLY_EXPLICIT",
-        threshold="OFF"
+        threshold="BLOCK_NONE"
     ),types.SafetySetting(
         category="HARM_CATEGORY_HARASSMENT",
-        threshold="OFF"
+        threshold="BLOCK_NONE"
     ),
   ]
 
@@ -523,7 +524,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
     # if image generation fails:
     imgDbg = False
     if imgDbg:
-      cfg.response_modalities = ["TEXT", "IMAGE"],
+      cfg.response_modalities = ["TEXT", "IMAGE"]
       prt = types.Part.from_text(
           text= """Include a short comment before the image explaining your reasoning or any issues you had with this request."""
       )
