@@ -400,9 +400,11 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
       print(f"\ttotal img size { int(100*totalSize/1024/1024)/100 } MB" )
 
 
+    # assigning role based on sequence index
+    # using "model" instead of "assistant" to comply with Gemini SDK validation rules
     rl = "user"
     if idx % 2 == 1:
-       rl = "assistant"
+       rl = "model"
 
     el =  types.Content(
       role=rl,
