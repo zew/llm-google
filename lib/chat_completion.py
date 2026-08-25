@@ -168,13 +168,14 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
       cfg = json.load(fileHandle)
 
 
-  isNanoBanana = cfg.get("is_nano_banana", isNanoBanana)
-  mdl          = cfg.get("model", mdl)
-  modelTemp    = cfg.get("temperature", modelTemp)
-  myTopP       = cfg.get("top_p", myTopP)
-  myTopK       = cfg.get("top_k", myTopK)
-  rspFormat    = cfg.get("response_format", rspFormat)
-  useGrounding = cfg.get("use_grounding", False)
+  isNanoBanana  = cfg.get("is_nano_banana", isNanoBanana)
+  mdl           = cfg.get("model", mdl)
+  modelTemp     = cfg.get("temperature", modelTemp)
+  myTopP        = cfg.get("top_p", myTopP)
+  myTopK        = cfg.get("top_k", myTopK)
+  rspFormat     = cfg.get("response_format", rspFormat)
+  useGrounding  = cfg.get("use_grounding", False)
+  useUrlContext = cfg.get("use_url_context", False)
 
   # overriding config with command line switch
   if isGrounding:
@@ -431,12 +432,14 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
   print("done")
 
 
-  # building tools list conditionally based on config and cli
-  tools = []
+  tools = None  # cannot be []
+
   if useGrounding:
+    if tools is None:
+        tools = []
     # `dynamic_threshold`  -  float between 0.0 and 1.0
     #   higher threshold  =>   model search only when it is highly uncertain
-    tools = [
+    tools.append(
         types.Tool(
             google_search=types.GoogleSearch(
                 # dynamic_retrieval_config=types.DynamicRetrievalConfig(
@@ -445,7 +448,16 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
                 # )
             ),
         ),
-    ]
+    )
+
+  if useUrlContext:
+    if tools is None:
+        tools = []
+    tools.append(
+        types.Tool(
+            url_context=types.UrlContext()
+        )
+    )
 
   mySafety = [
     types.SafetySetting(
@@ -477,7 +489,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
     response_mime_type = rspFormat,
 
     # passing None if empty to avoid API validation errors
-    tools = tools if len(tools) > 0 else None,
+    tools = tools,
 
     thinking_config=types.ThinkingConfig(
       thinking_level="HIGH",
@@ -522,7 +534,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
   rsp = ""
   imgIdx = 0
   try:
-    
+
     # Replacing generate_content_stream - 2026-08
 
     # Split history
@@ -536,7 +548,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
     )
     # latest message - stream through chat session
     for chunk in chat.send_message_stream(latest_message_parts):
- 
+
       if not chunk.candidates or not chunk.candidates[0].content or not chunk.candidates[0].content.parts:
           print("not chunk.candidates, chunk.candidates[0].content, chunk.candidates[0].content.parts")
           continue
