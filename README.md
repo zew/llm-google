@@ -1,5 +1,19 @@
 # Chat completion for google LLMs
 
+Some parameters can be specified in `config.json` 
+
+```json
+{
+    "temperature":     0.5,
+    "use_url_context": true,
+    "grounding":       false,
+}
+```
+
+Grounding can be overriden (activated) on per request using command line parameters. See below.
+
+
+
 ```bash
     # start new chat completion, opening req01.md
     cls && python app.py --new
