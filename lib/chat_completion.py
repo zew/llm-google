@@ -189,6 +189,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
   print(f"\t  rspFormat          {rspFormat}")
   print(f"\t  useGrounding       {useGrounding}")
   print(f"\t  useUrlContext      {useUrlContext}")
+  print(f"\t  isFullCtx          {isFullCtx}")
 
 
   # system prompt
