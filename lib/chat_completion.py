@@ -174,7 +174,10 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
   myTopP        = cfg.get("top_p", myTopP)
   myTopK        = cfg.get("top_k", myTopK)
   rspFormat     = cfg.get("response_format", rspFormat)
-  useGrounding  = cfg.get("use_grounding", False)
+  
+  # strictly enforcing "grounding" key to match CLI argument and eliminate legacy fallbacks
+  useGrounding  = cfg.get("grounding", False)
+  
   useUrlContext = cfg.get("use_url_context", False)
 
   # overriding config with command line switch
@@ -302,11 +305,19 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
       # add coding files - append to main text
       try:
         fileTypesCode = [
-           [ "Python"     , "*.py"   ],
-           [ "JavaScript" , "*.js"   ],
-           [ "HTML"       , "*.html" ],
-           [ "CSS"        , "*.css"  ],
            [ "CSV"        , "*.csv"  ],
+           [ "Json"       , "*.json" ],
+
+           [ "HTML"       , "*.html" ],
+           [ "JavaScript" , "*.js"   ],
+           [ "CSS"        , "*.css"  ],
+
+           [ "Python"     , "*.py"   ],
+
+
+           [ "Golang"     , "*.go"   ],
+           [ "Module"     , "*.mod"  ],
+           [ "modSum"     , "*.sum"  ],
         ]
         for tp in fileTypesCode:
           matchedFiles = list( dirChat.rglob(tp[1]) )
