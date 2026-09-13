@@ -204,9 +204,11 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
   cntSysPrompt = pthSysPrompt.read_text(encoding="utf-8")
   dbg = cntSysPrompt.replace('\n', ' ',-1)
   dbg = re.sub(r'\s+', ' ', dbg)  # condense spaces
-  dbg = dbg[:144]
+  dbg1 = dbg[  : 80]
+  dbg2 = dbg[80:160]
 
-  print(f"context is: {dbg}")
+  print(f"\tsystem prompt: {dbg1}")
+  print(f"\t               {dbg2}")
 
 
   arcCtx = ""
