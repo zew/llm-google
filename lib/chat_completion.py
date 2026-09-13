@@ -243,9 +243,10 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
 
               if len(arcChats) > 0:
                   # wrapping the entire archive block prevents it from bleeding into the current request instructions
+                  print(f"\tloading full context")
                   joinedChats = "\n\n".join(arcChats)
                   arcCtx = f"<archived_context>\nThe following are previous, resolved chat sessions for context:\n\n{joinedChats}\n</archived_context>\n\n"
-                  print(f"\t  loaded {len(arcChats)} archived chats for full context")
+                  print(f"\tloaded {len(arcChats)} archived chats for full context")
       except Exception as exc:
           stackTrace(exc)
           print("[chat_completion] failed to load archive context")
