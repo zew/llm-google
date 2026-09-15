@@ -176,13 +176,15 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
   rspFormat     = cfg.get("response_format", rspFormat)
   
   # strictly enforcing "grounding" key to match CLI argument and eliminate legacy fallbacks
-  useGrounding  = cfg.get("grounding", False)
-  
-  useUrlContext = cfg.get("use_url_context", False)
+  useGrounding   = cfg.get("grounding",        False)
+  useUrlContext  = cfg.get("use_url_context",  False)
+  useFullContext = cfg.get("use_full_context", False)
 
-  # overriding config with command line switch
+  # overriding command line switch with config
   if isGrounding:
       useGrounding = True
+  if useFullContext:
+      isFullCtx    = True
 
   print(f"\t  is_nano_banana     {isNanoBanana}")
   print(f"\t  model              {mdl}")
@@ -204,11 +206,13 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
   cntSysPrompt = pthSysPrompt.read_text(encoding="utf-8")
   dbg = cntSysPrompt.replace('\n', ' ',-1)
   dbg = re.sub(r'\s+', ' ', dbg)  # condense spaces
-  dbg1 = dbg[  : 80]
-  dbg2 = dbg[80:160]
+  dbg1 = dbg[   : 80]
+  dbg2 = dbg[ 80:160]
+  dbg3 = dbg[160:240]
 
   print(f"\tsystem prompt: {dbg1}")
   print(f"\t               {dbg2}")
+  print(f"\t               {dbg3}")
 
 
   arcCtx = ""
