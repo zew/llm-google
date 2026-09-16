@@ -314,6 +314,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
         fileTypesCode = [
            [ "CSV"        , "*.csv"  ],
            [ "Json"       , "*.json" ],
+           [ "Yaml"       , "*.yaml" ],
 
            [ "HTML"       , "*.html" ],
            [ "JavaScript" , "*.js"   ],
