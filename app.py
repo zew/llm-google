@@ -43,22 +43,22 @@ googleBucketUnpack = args.unpack
 if googleBucket1:
     from lib.download_cloud import downloadChatFromCloud, processDownloaded
     downloadChatFromCloud(googleBucket1)
-    outDir = Path("chat-compl-archive-2") / googleBucket1
+    outDir = Path("chat-compl-cloud") / googleBucket1
     processDownloaded(outDir)
     sys.exit(0)
 
 
 if googleBucket2:
     from lib.download_cloud import processDownloaded
-    outDir = Path("chat-compl-archive-2") / googleBucket2
+    outDir = Path("chat-compl-cloud") / googleBucket2
     processDownloaded(outDir)
     sys.exit(0)
 
 
 if googleBucketUnpack:
     from lib.download_cloud import unpackChats
-    inDir  = Path("chat-compl-archive-2")
-    outDir = Path("chat-compl-archive-2-unpacked") # cannot be a subdir
+    inDir  = Path("chat-compl-cloud")
+    outDir = Path("chat-compl-cloud-unpacked") # cannot be a subdir
     unpackChats(inDir, outDir)
     sys.exit(0)
 
