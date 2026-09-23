@@ -5,3 +5,5 @@ app.exe
 
 scripts/heads-*
 **/extracted_blocks*/**
+
+chat-compl-cloud/**

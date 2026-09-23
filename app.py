@@ -14,22 +14,55 @@ from   lib.chat_completion      import genCC
 
 
 parser = argparse.ArgumentParser()
-parser.add_argument("--new",        action="store_true")
-parser.add_argument("--config",     type=str, default="coding")
-parser.add_argument("--cc",         type=int, default=None, help="number of chat completion, default is highest")
-parser.add_argument("--summarize",  action="store_true")
-parser.add_argument("--classify",   action="store_true")
-parser.add_argument("--full-context", action="store_true")
-parser.add_argument("--grounding",  action="store_true", default=False)
+parser.add_argument("--new",            action="store_true")
+parser.add_argument("--config",         type=str, default="coding")
+parser.add_argument("--cc",             type=int, default=None, help="number of chat completion, default is highest")
+parser.add_argument("--summarize",      action="store_true")
+parser.add_argument("--classify",       action="store_true")
+parser.add_argument("--full-context",   action="store_true")
+parser.add_argument("--grounding",      action="store_true", default=False)
+parser.add_argument("--cloud_download", type=str, help="Google Cloud Bucket name - containing Vertex AI Studio")
+parser.add_argument("--cloud_process",  type=str, help="Google Cloud Bucket name")
+parser.add_argument("--unpack",         action="store_true", help="Unpack downloaded JSON chats into markdown files")
 args = parser.parse_args()
 
-isNew        = args.new
-configSet    = args.config
-ccNum        = args.cc
-isSummarize  = args.summarize
-isClassify   = args.classify
-isFullCtx    = args.full_context
-isGrounding  = args.grounding
+isNew         = args.new
+configSet     = args.config
+ccNum         = args.cc
+isSummarize   = args.summarize
+isClassify    = args.classify
+isFullCtx     = args.full_context
+isGrounding   = args.grounding
+googleBucket1 = args.cloud_download
+googleBucket2 = args.cloud_process
+googleBucketUnpack = args.unpack
+
+
+
+
+if googleBucket1:
+    from lib.download_cloud import downloadChatFromCloud, processDownloaded
+    downloadChatFromCloud(googleBucket1)
+    outDir = Path("chat-compl-cloud") / googleBucket1
+    processDownloaded(outDir)
+    sys.exit(0)
+
+
+if googleBucket2:
+    from lib.download_cloud import processDownloaded
+    outDir = Path("chat-compl-cloud") / googleBucket2
+    processDownloaded(outDir)
+    sys.exit(0)
+
+
+if googleBucketUnpack:
+    from lib.download_cloud import unpackChats
+    inDir  = Path("chat-compl-cloud")
+    outDir = Path("chat-compl-cloud-unpacked") # cannot be a subdir
+    unpackChats(inDir, outDir)
+    sys.exit(0)
+
+
 
 
 if isClassify:
