@@ -49,6 +49,20 @@ Grounding can be overriden (activated) on per request using command line paramet
 
     # move into subfolders of archive based on topic
     cls && python app.py --classify
+    
+    
+    # specials - extras
+    # ======================
+
+    # download server side chat completions
+    #  https://console.cloud.google.com/storage/browser?project=tec-news&prefix=&forceOnBucketsSortingFiltering=true&bucketType=live
+    cls && python app.py --cloud_download cloud-ai-platform-88d13eb7-2ecc-4a9d-8de3-f7e9e7a1f80f
+    cls && python app.py --cloud_download cloud-ai-platform-bd13f4c6-92fe-4980-9974-cd97290aa89b
+
+    cls && python app.py --cloud_process cloud-ai-platform-88d13eb7-2ecc-4a9d-8de3-f7e9e7a1f80f
+    cls && python app.py --cloud_process cloud-ai-platform-bd13f4c6-92fe-4980-9974-cd97290aa89b
+
+
 
 
 ```
