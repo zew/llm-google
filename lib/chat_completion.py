@@ -12,6 +12,8 @@ from   lib.util             import stackTrace
 from   lib.filesystem       import createNewReq, openInVsCode
 
 
+import httpx
+from google.genai import errors
 
 
 def breakoutBlocks(txt):
@@ -556,9 +558,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
   imgIdx = 0
   try:
 
-    # Replacing generate_content_stream - 2026-08
-
-    # Split history
+    # split history
     history = cnts[:-1]
     latest_message_parts = cnts[-1].parts
     # Initialize a stateful chat session which properly supports AFC
@@ -642,6 +642,22 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
               if hasattr(gChunk, "web") and gChunk.web and hasattr(gChunk.web, "uri"):
                 rsp += f"\t{idx2}: {gChunk.web.uri}\n"
 
+  except errors.APIError as exc:
+      print(f"\nchat_completion API ERROR")
+      print(f"Code: {exc.code} | Message: {exc.message}")
+      if exc.details:
+          print(f"Details: {exc.details}")
+      rsp = f"Error: API Request Failed. Code {exc.code}"
+  except httpx.RequestError as exc:
+      print(f"\nchat_completion NETWORK ERROR")
+      print(f"Type: {type(exc).__name__} | Details: {str(exc)}")
+      print("Check your network, VPN, or ensure Client configuration (like vertexai=True) matches your environment.")
+      rsp = f"Error: Network Request Failed. {type(exc).__name__}"
+  except Exception as exc:
+      stackTrace(exc)
+      print("\nchat_completion general error")
+      print("req-x.md file perhaps empty, or an unexpected SDK parsing error occurred.")
+      rsp = "Error: Unexpected script exception."
 
 
 
