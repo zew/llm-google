@@ -176,7 +176,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
   myTopP        = cfg.get("top_p", myTopP)
   myTopK        = cfg.get("top_k", myTopK)
   rspFormat     = cfg.get("response_format", rspFormat)
-  
+
   # strictly enforcing "grounding" key to match CLI argument and eliminate legacy fallbacks
   useGrounding   = cfg.get("grounding",        False)
   useUrlContext  = cfg.get("use_url_context",  False)
@@ -239,7 +239,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
                       return 0
                   mdFiles.sort(key=numericKey)
 
-                  for idx2, mdFile in enumerate(mdFiles):
+                  for idx1, mdFile in enumerate(mdFiles):
                       mdTxt = mdFile.read_text(encoding="utf-8").strip()
                       if mdTxt != "":
                           mds.append(f"File: {mdFile.name}\n{mdTxt}")
@@ -311,7 +311,12 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
 
       # Reference uploaded python or images by natural language  "In the first image...",
 
-      # add coding files - append to main text
+      totalUploadSize = 0
+      filesToProcess  = []
+
+
+
+      # collecting code files
       try:
         fileTypesCode = [
            [ "CSV"        , "*.csv"  ],
@@ -332,96 +337,138 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
         for tp in fileTypesCode:
           matchedFiles = list( dirChat.rglob(tp[1]) )
           for idx1, pthF in enumerate(matchedFiles):
-            if "input_helpers" in str(pthF):
-                print(f"\t{tp[0]:10} skipping {pthF}")
-                continue
+
+            # skipping output directories to prevent recursive feedback loops
             if "extracted_blocks_" in str(pthF):
                 print(f"\t{tp[0]:10} skipping {pthF}")
                 continue
-            fileCnt = pthF.read_text(encoding="utf-8")
-            pthRel  = pthF.relative_to(dirChat)
-            prts.append(
-              types.Part.from_text(
-                  text=f"File {pthRel}:\n```{tp[0]} \n{fileCnt}\n```\n"
-              )
-            )
+            if "extracted_images" in str(pthF):
+                print(f"\t{tp[0]:10} skipping {pthF}")
+                continue
+
+            sz = pthF.stat().st_size
+            totalUploadSize += sz
+            filesToProcess.append({
+                "category": "code",
+                "path": pthF,
+                "lang": tp[0],
+                "size": sz
+            })
             print(f"\t{tp[0]:10} file: {pthRel}")
       except Exception as exc:
         stackTrace(exc)
-        print("[chat_completion] failed to add coding files to parts")
+        print("[chat_completion] failed to collect coding files")
 
-      # add context files
+
+
+      # collecting context files
       dirContext = dirChat / "context"
       try:
-        fileTypesCode = [
+        fileTypesCtx = [
             [ "PDF"                  , "*.pdf"    , "application/pdf"                                                              ],
             [ "Markdown"             , "*.md"     , "text/plain"                                                                   ],
-
             # These are not processed by Google AI
             #   use scripts/offfice-to-pdf.py
 
             # [ "Microsoft Word"       , "*.docx"   , "application/vnd.openxmlformats-officedocument.wordprocessingml.document"     ],
             # [ "Microsoft Powerpoint" , "*.pptx"   , "application/vnd.openxmlformats-officedocument.presentationml.presentation"   ],
-           ]
-        for tp in fileTypesCode:
+        ]
+        for tp in fileTypesCtx:
           matchedFiles = list( dirContext.rglob(tp[1]) )
           for idx1, pthF in enumerate(matchedFiles):
-            pthRel  = pthF.relative_to(dirContext)
-            bts = pthF.read_bytes()
-            prts.append(
-                types.Part.from_bytes(
-                    data=bts,
-                    mime_type=tp[2],
-                )
-            )
-            print(f"\t{tp[0]:10} file: {pthRel}")
-
+            sz = pthF.stat().st_size
+            totalUploadSize += sz
+            filesToProcess.append({
+                "category": "context",
+                "path": pthF,
+                "mime": tp[2],
+                "lang": tp[0],
+                "size": sz
+            })
       except Exception as exc:
         stackTrace(exc)
-        print("[chat_completion] failed to add coding files to parts")
+        print("[chat_completion] failed to collect context files")
 
 
 
-
-      # add image files
-      totalSize = 0
+      # collecting image files
       try:
         matchedImgs = list( dirChat.iterdir() )
         for idx1, pthImg in enumerate(matchedImgs):
-
-          if pthImg.suffix.lower() in [".png", ".jpg", ".jpeg"]:
-
-            if pthImg.name.startswith("output"):
-               print(f"\tskipping output from previous: {pthImg.name}")
-               continue
-
+          if pthImg.is_file() and pthImg.suffix.lower() in [".png", ".jpg", ".jpeg"]:
             sz = pthImg.stat().st_size
-            totalSize += sz
-            bts = pthImg.read_bytes()
+            totalUploadSize += sz
             mimeType = "image/png" if pthImg.suffix.lower() == ".png" else "image/jpeg"
+            filesToProcess.append({
+                "category": "image",
+                "path": pthImg,
+                "mime": mimeType,
+                "size": sz
+            })
+            print(f"\t{tp[0]:10} file: {pthRel}")
+      except Exception as exc:
+        stackTrace(exc)
+        print("[chat_completion] failed to collect image files")
+
+
+
+      print(f"\ttotal upload size { int(100*totalUploadSize/1024)/100 } kB" )
+      if totalUploadSize > 300 * 1024:
+          print(f"[chat_completion] total filesize {totalUploadSize/1024:.2f} kB exceeds 300 kB limit. Exiting.")
+          sys.exit(-1)
+
+
+      # processing collected files in a single pass
+      try:
+        for idx1, fObj in enumerate(filesToProcess):
+          pthF = fObj["path"]
+          cat  = fObj["category"]
+          sz   = fObj["size"]
+
+          if cat == "code":
+            fileCnt = pthF.read_text(encoding="utf-8")
+            pthRel  = pthF.relative_to(dirChat)
+            prts.append(
+              types.Part.from_text(
+                  text=f"File {pthRel}:\n```{fObj['lang']} \n{fileCnt}\n```\n"
+              )
+            )
+            print(f"\t{fObj['lang']:10} file: {pthRel} ({sz} bytes)")
+
+          elif cat == "context":
+            pthRel = pthF.relative_to(dirContext)
+            bts    = pthF.read_bytes()
+            prts.append(
+                types.Part.from_bytes(
+                    data=bts,
+                    mime_type=fObj["mime"],
+                )
+            )
+            print(f"\t{fObj['lang']:10} file: {pthRel} ({sz} bytes)")
+
+          elif cat == "image":
+            bts = pthF.read_bytes()
             if isNanoBanana:
               prts.append(
                   {
                       "inline_data": {
                           "data": bts,
-                          "mime_type": mimeType,
+                          "mime_type": fObj["mime"],
                       }
                   }
               )
-              print(f"\timage for nano banana: {pthImg.name}")
+              print(f"\timage for nano banana: {pthF.name} ({sz} bytes)")
             else:
               prts.append(
                 types.Part.from_bytes(
                     data=bts,
-                    mime_type=mimeType,
+                    mime_type=fObj["mime"],
                 )
               )
-              print(f"\timage: {pthImg.name}")
+              print(f"\timage: {pthF.name} ({sz} bytes)")
       except Exception as exc:
         stackTrace(exc)
-        print("[chat_completion] failed to add image files to parts")
-
-      print(f"\ttotal img size { int(100*totalSize/1024/1024)/100 } MB" )
+        print("[chat_completion] failed to append files to parts")
 
 
     # assigning role based on sequence index
@@ -556,6 +603,11 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
 
   rsp = ""
   imgIdx = 0
+
+  # ensuring unified output directory for generated images exists
+  imgDir = dirChat / "extracted_images"
+  imgDir.mkdir(parents=True, exist_ok=True)
+
   try:
 
     # split history
@@ -593,7 +645,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
               core = f"output_{imgIdx:02}_{int(modelTemp*100):03}degr"
               cntr = 0
               while True:
-                  outPth = dirChat /  Path(f"{core}_{cntr:02}.png")
+                  outPth = imgDir / f"{core}_{cntr:02}.png"
                   if outPth.exists():
                     cntr += 1
                   else:
@@ -609,7 +661,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
               core = f"output_{imgIdx:02}_{int(modelTemp*100):03}degr"
               cntr = 0
               while True:
-                  outPth = dirChat /  Path(f"{core}_{cntr:02}.png")
+                  outPth = imgDir / f"{core}_{cntr:02}.png"
                   if outPth.exists():
                     cntr += 1
                   else:
@@ -625,6 +677,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
                   print(f"[chat_completion] failed to download file_data {part.file_data.file_uri}")
 
 
+
           # debug unhandled parts to catch future API changes
           elif not hasattr(part, "text") or not part.text:
               print(f"\n[debug] unhandled part")
@@ -638,9 +691,9 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
           if hasattr(meta, "grounding_chunks") and meta.grounding_chunks:
             print("\nfound grounding sources")
             rsp += "\n\n## Grounding Sources\n"
-            for idx2, gChunk in enumerate(meta.grounding_chunks):
+            for idx1, gChunk in enumerate(meta.grounding_chunks):
               if hasattr(gChunk, "web") and gChunk.web and hasattr(gChunk.web, "uri"):
-                rsp += f"\t{idx2}: {gChunk.web.uri}\n"
+                rsp += f"\t{idx1}: {gChunk.web.uri}\n"
 
   except errors.APIError as exc:
       print(f"\nchat_completion API ERROR")
