@@ -354,6 +354,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
                 "lang": tp[0],
                 "size": sz
             })
+            pthRel = pthF.relative_to(dirChat)
             print(f"\t{tp[0]:10} file: {pthRel}")
       except Exception as exc:
         stackTrace(exc)
@@ -405,7 +406,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
                 "mime": mimeType,
                 "size": sz
             })
-            print(f"\t{tp[0]:10} file: {pthRel}")
+            print(f"\t{mimeType:16} file: {pthRel}")
       except Exception as exc:
         stackTrace(exc)
         print("[chat_completion] failed to collect image files")
@@ -711,14 +712,6 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
       print("\nchat_completion general error")
       print("req-x.md file perhaps empty, or an unexpected SDK parsing error occurred.")
       rsp = "Error: Unexpected script exception."
-
-
-
-
-  except Exception as exc:
-    stackTrace(exc)
-    print("[chat_completion] failed during generate_content_stream processing")
-    print("[chat_completion] req-x.md file perhaps empty?")
 
   # alert if the image generation task completed without producing any images
   if isNanoBanana and imgIdx == 0:
