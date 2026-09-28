@@ -219,11 +219,11 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
 
   arcCtx = ""
   lenCtx = 0
+  arcChats = []
   if isFullCtx:
       try:
           arcDir = Path("chat-compl-archive") / configSet
           if arcDir.exists():
-              arcChats = []
               for idx1, childDir in enumerate(arcDir.iterdir()):
                   # skipping direct children files (summaries), only processing directories
                   if not childDir.is_dir():
@@ -254,7 +254,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
               if len(arcChats) > 0:
                   # wrapping the entire archive block
                   # to isolate it from bleeding into the current request
-                  print(f"\tloading full context")
+                  print(f"\t  loading full context")
                   joinedChats = "\n\n".join(arcChats)
                   arcCtx = f"<archived_context>\nThe following are previous, resolved chat sessions for context:\n\n{joinedChats}\n</archived_context>\n\n"
 
@@ -297,7 +297,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
           )
         )
         lenCtx = float(len(arcCtx))
-        print(f"\tadding {len(arcChats)} archived chats - {lenCtx:.1f} kB as context")
+        print(f"\tadding {len(arcChats)} archived chats - {lenCtx/1024:.1f} kB as context")
 
 
     prts.append(
@@ -314,9 +314,8 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
 
       # Reference uploaded python or images by natural language  "In the first image...",
 
-      dynUploadsSize = 0
+      dynFileSize = 0
       filesToProcess  = []
-
 
 
       # collecting code files
@@ -350,7 +349,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
                 continue
 
             sz = pthF.stat().st_size
-            dynUploadsSize += sz
+            dynFileSize += sz
             filesToProcess.append({
                 "category": "code",
                 "path": pthF,
@@ -381,7 +380,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
           matchedFiles = list( dirContext.rglob(tp[1]) )
           for idx1, pthF in enumerate(matchedFiles):
             sz = pthF.stat().st_size
-            dynUploadsSize += sz
+            dynFileSize += sz
             filesToProcess.append({
                 "category": "context",
                 "path": pthF,
@@ -401,7 +400,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
         for idx1, pthImg in enumerate(matchedImgs):
           if pthImg.is_file() and pthImg.suffix.lower() in [".png", ".jpg", ".jpeg"]:
             sz = pthImg.stat().st_size
-            dynUploadsSize += sz
+            dynFileSize += sz
             mimeType = "image/png" if pthImg.suffix.lower() == ".png" else "image/jpeg"
             filesToProcess.append({
                 "category": "image",
@@ -416,9 +415,9 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
 
 
 
-      print(f"\tdyn files upload size { int(100*dynUploadsSize/1024)/100 } kB" )
-      if dynUploadsSize > 500 * 1024:
-          print(f"[chat_completion] total filesize {dynUploadsSize/1024:.2f} kB exceeds 500 kB limit. Exiting.")
+      print(f"\tadding {len(filesToProcess):2} dynamic files - { int(100*dynFileSize/1024)/100 } kB" )
+      if dynFileSize > 500 * 1024:
+          print(f"[chat_completion] total filesize {dynFileSize/1024:.2f} kB exceeds 500 kB limit. Exiting.")
           sys.exit(-1)
 
 
@@ -437,7 +436,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
                   text=f"File {pthRel}:\n```{fObj['lang']} \n{fileCnt}\n```\n"
               )
             )
-            print(f"\t{fObj['lang']:10} file: {pthRel} ({sz} bytes)")
+            print(f"\t{fObj['lang']:10} file: {pthRel:20} ({sz:8} bytes)")
 
           elif cat == "context":
             pthRel = pthF.relative_to(dirContext)
@@ -448,7 +447,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
                     mime_type=fObj["mime"],
                 )
             )
-            print(f"\t{fObj['lang']:10} file: {pthRel} ({sz} bytes)")
+            print(f"\t{fObj['lang']:10} file: {pthRel:20} ({sz:8} bytes)")
 
           elif cat == "image":
             bts = pthF.read_bytes()
@@ -461,7 +460,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
                       }
                   }
               )
-              print(f"\timage for nano banana: {pthF.name} ({sz} bytes)")
+              print(f"\timage for nano banana: {pthF.name:20} ({sz:8} bytes)")
             else:
               prts.append(
                 types.Part.from_bytes(
@@ -469,7 +468,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
                     mime_type=fObj["mime"],
                 )
               )
-              print(f"\timage: {pthF.name} ({sz} bytes)")
+              print(f"\timage: {pthF.name:20} ({sz:8} bytes)")
       except Exception as exc:
         stackTrace(exc)
         print("[chat_completion] failed to append files to parts")
