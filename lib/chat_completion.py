@@ -284,24 +284,8 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
 
     prts = []
 
-    if idx == 0:
-
-      # first element - prepend context
-      prts.append(
-        types.Part.from_text(
-            text= cntSysPrompt
-        )
-      )
-
-      if False:
-        # we add this as cached_content in types.GenerateContentConfig(
-        if arcCtx != "":
-            prts.append(
-                types.Part.from_text(
-                    text= arcCtx
-                )
-            )
-
+    # system prompt is injected at GenerateContentConfig() instead
+    # not as cnts[0]
 
     prts.append(
       types.Part.from_text(
@@ -586,7 +570,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
                           parts=static_parts,
                         ),
                     ],
-                    ttl="360m", # keep alive for 6 hours
+                    ttl="21600s", # keep alive for 6 hours
                 )
             )
             cacheId.write_text(cache.name, encoding="utf-8")
@@ -597,6 +581,9 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
 
 
   cfg = types.GenerateContentConfig(
+
+    # if cache does NOT exist 
+    system_instruction = cntSysPrompt if not cache else None,
 
     safety_settings = mySafety,
 
@@ -625,6 +612,9 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
 
   if isNanoBanana:
     cfg = types.GenerateContentConfig(
+
+      # if cache does NOT exist 
+      system_instruction = cntSysPrompt if not cache else None,
 
       safety_settings = mySafety,
 
