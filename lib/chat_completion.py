@@ -245,13 +245,13 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
                           mds.append(f"File: {mdFile.name}\n{mdTxt}")
 
                   if len(mds) > 0:
-                      # wrapping each archived chat in XML tags 
+                      # wrapping each archived chat in XML tags
                       # to isolate distinct historical sessions
                       joinedMds = "\n---\n".join(mds)
                       arcChats.append(f"<archived_chat directory=\"{childDir.name}\">\n{joinedMds}\n</archived_chat>")
 
               if len(arcChats) > 0:
-                  # wrapping the entire archive block 
+                  # wrapping the entire archive block
                   # to isolate it from bleeding into the current request
                   print(f"\tloading full context")
                   joinedChats = "\n\n".join(arcChats)
@@ -293,12 +293,15 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
         )
       )
 
-      if arcCtx != "":
-          prts.append(
-              types.Part.from_text(
-                  text= arcCtx
-              )
-          )
+      if False:
+        # we add this as cached_content in types.GenerateContentConfig(
+        if arcCtx != "":
+            prts.append(
+                types.Part.from_text(
+                    text= arcCtx
+                )
+            )
+
 
     prts.append(
       types.Part.from_text(
@@ -365,10 +368,10 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
 
 
 
-      # collecting context files
+      # collecting additonal mardown files from subdir context
       dirContext = dirChat / "context"
       try:
-        fileTypesCtx = [
+        additionalMarkdown = [
             [ "PDF"                  , "*.pdf"    , "application/pdf"                                                              ],
             [ "Markdown"             , "*.md"     , "text/plain"                                                                   ],
             # These are not processed by Google AI
@@ -377,7 +380,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
             # [ "Microsoft Word"       , "*.docx"   , "application/vnd.openxmlformats-officedocument.wordprocessingml.document"     ],
             # [ "Microsoft Powerpoint" , "*.pptx"   , "application/vnd.openxmlformats-officedocument.presentationml.presentation"   ],
         ]
-        for tp in fileTypesCtx:
+        for tp in additionalMarkdown:
           matchedFiles = list( dirContext.rglob(tp[1]) )
           for idx1, pthF in enumerate(matchedFiles):
             sz = pthF.stat().st_size
@@ -391,7 +394,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
             })
       except Exception as exc:
         stackTrace(exc)
-        print("[chat_completion] failed to collect context files")
+        print("[chat_completion] failed to additional markdown in dir context")
 
 
 
@@ -550,6 +553,49 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
   ]
 
 
+
+  
+  cacheId = dirChat / ".cache.cfg"
+  cache = None
+  # 300kB   ~>>  32k token minimum
+  if totalUploadSize > 100 * 1024:
+
+    if cacheId.exists():
+        prevId = cacheId.read_text(encoding="utf-8").strip()
+        try:
+            print(f"\texisting cache {prevId}...")
+            cache = client.caches.get(name=prevId)
+        except Exception:
+            print("\tcache expired or invalid. Creating new")
+            cache = None
+            cacheId.unlink()
+
+    if not cache:
+        print("\tBuilding new Context Cache (this may take a moment)...")
+        try:
+            static_parts = []
+            if arcCtx != "":
+                static_parts.append(types.Part.from_text(text=arcCtx))
+            cache = client.caches.create(
+                model=mdl,
+                config=types.CreateCachedContentConfig(
+                    system_instruction=cntSysPrompt,
+                    contents=[
+                       types.Content(
+                          role="user", 
+                          parts=static_parts,
+                        ),
+                    ],
+                    ttl="360m", # keep alive for 6 hours
+                )
+            )
+            cacheId.write_text(cache.name, encoding="utf-8")
+            print(f"\tcache created: {cache.name}")
+        except Exception as exc:
+            print(f"\tFailed to create cache (maybe under 32k tokens?): {exc}")
+
+
+
   cfg = types.GenerateContentConfig(
 
     safety_settings = mySafety,
@@ -572,6 +618,8 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
     # preventing model from cutting answers short
     presence_penalty  = 0.1,
     frequency_penalty = 0.1,
+
+    cached_content = cache.name if cache else None,
   )
 
 
@@ -617,19 +665,20 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
     # split history
     history = cnts[:-1]
     latest_message_parts = cnts[-1].parts
-    # Initialize a stateful chat session which properly supports AFC
+
+
     chat = client.chats.create(
         model=mdl,
         config=cfg,
         history=history
     )
+
     # latest message - stream through chat session
     for chunk in chat.send_message_stream(latest_message_parts):
 
       if not chunk.candidates or not chunk.candidates[0].content or not chunk.candidates[0].content.parts:
           print("not chunk.candidates, chunk.candidates[0].content, chunk.candidates[0].content.parts")
           continue
-
 
       # text extraction
       for idx1, part in enumerate(chunk.candidates[0].content.parts):
