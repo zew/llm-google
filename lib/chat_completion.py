@@ -257,8 +257,6 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
                   print(f"\tloading full context")
                   joinedChats = "\n\n".join(arcChats)
                   arcCtx = f"<archived_context>\nThe following are previous, resolved chat sessions for context:\n\n{joinedChats}\n</archived_context>\n\n"
-                  lenCtx = float(len(arcCtx))
-                  print(f"\tloaded {len(arcChats)} archived chats {lenCtx:.1f} kB for full context")
 
       except Exception as exc:
           stackTrace(exc)
@@ -286,8 +284,21 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
 
     prts = []
 
-    # system prompt is injected at GenerateContentConfig() instead
-    # not as cnts[0]
+
+    if idx == 0:
+
+      # system prompt is injected at GenerateContentConfig() instead
+      # not as cnts[0]
+
+      if arcCtx != "":
+        prts.append(
+          types.Part.from_text(
+            text= arcCtx
+          )
+        )
+        lenCtx = float(len(arcCtx))
+        print(f"\tadding {len(arcChats)} archived chats - {lenCtx:.1f} kB as context")
+
 
     prts.append(
       types.Part.from_text(
@@ -540,12 +551,15 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
 
 
 
-  
+
   cacheId = dirChat / ".cache.cfg"
   cache = None
   # 300kB   ~>>  32k token minimum
-  if lenCtx > 100 * 1024:
+  if False and (lenCtx > 100 * 1024):
 
+    # tools and caching are mutually exclusive
+    # cache storage is expensive anyway
+    
     if cacheId.exists():
         prevId = cacheId.read_text(encoding="utf-8").strip()
         try:
@@ -565,7 +579,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
             cache = client.caches.create(
                 model=mdl,
                 config=types.CreateCachedContentConfig(
-                    system_instruction=cntSysPrompt,
+                    # system_instruction=cntSysPrompt,   #  for simplicity of code, we always add sys prompt with system_instruction =
                     contents=[
                        types.Content(
                           role="user", 
@@ -579,14 +593,14 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
             cacheId.write_text(cache.name, encoding="utf-8")
             print(f"\tcache created: {cache.name}")
         except Exception as exc:
-            print(f"\tFailed to create cache (maybe under 32k tokens?): {exc}")
+            stackTrace(exc)
+            print(f"\t[chat_completion] Failed to create cache (maybe under 32k tokens?)")
 
 
 
   cfg = types.GenerateContentConfig(
 
-    # if cache does NOT exist 
-    system_instruction = cntSysPrompt if not cache else None,
+    system_instruction = cntSysPrompt,
 
     safety_settings = mySafety,
 
@@ -616,8 +630,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
   if isNanoBanana:
     cfg = types.GenerateContentConfig(
 
-      # if cache does NOT exist 
-      system_instruction = cntSysPrompt if not cache else None,
+      system_instruction = cntSysPrompt,
 
       safety_settings = mySafety,
 
