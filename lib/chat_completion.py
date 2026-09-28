@@ -245,16 +245,19 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
                           mds.append(f"File: {mdFile.name}\n{mdTxt}")
 
                   if len(mds) > 0:
-                      # wrapping each archived chat in XML tags helps the LLM isolate distinct historical sessions
+                      # wrapping each archived chat in XML tags 
+                      # to isolate distinct historical sessions
                       joinedMds = "\n---\n".join(mds)
                       arcChats.append(f"<archived_chat directory=\"{childDir.name}\">\n{joinedMds}\n</archived_chat>")
 
               if len(arcChats) > 0:
-                  # wrapping the entire archive block prevents it from bleeding into the current request instructions
+                  # wrapping the entire archive block 
+                  # to isolate it from bleeding into the current request
                   print(f"\tloading full context")
                   joinedChats = "\n\n".join(arcChats)
                   arcCtx = f"<archived_context>\nThe following are previous, resolved chat sessions for context:\n\n{joinedChats}\n</archived_context>\n\n"
-                  print(f"\tloaded {len(arcChats)} archived chats for full context")
+                  print(f"\tloaded {len(arcChats)} archived chats {float(len(joinedChats))/1024:.1f} kB for full context")
+
       except Exception as exc:
           stackTrace(exc)
           print("[chat_completion] failed to load archive context")
@@ -406,7 +409,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
                 "mime": mimeType,
                 "size": sz
             })
-            print(f"\t{mimeType:16} file: {pthImg}")            
+            print(f"\t{mimeType:16} file: {pthImg}")
       except Exception as exc:
         stackTrace(exc)
         print("[chat_completion] failed to collect image files")
