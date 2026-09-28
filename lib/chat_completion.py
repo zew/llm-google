@@ -218,6 +218,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
 
 
   arcCtx = ""
+  lenCtx = 0
   if isFullCtx:
       try:
           arcDir = Path("chat-compl-archive") / configSet
@@ -256,7 +257,8 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
                   print(f"\tloading full context")
                   joinedChats = "\n\n".join(arcChats)
                   arcCtx = f"<archived_context>\nThe following are previous, resolved chat sessions for context:\n\n{joinedChats}\n</archived_context>\n\n"
-                  print(f"\tloaded {len(arcChats)} archived chats {float(len(joinedChats))/1024:.1f} kB for full context")
+                  lenCtx = float(len(arcCtx))
+                  print(f"\tloaded {len(arcChats)} archived chats {lenCtx:.1f} kB for full context")
 
       except Exception as exc:
           stackTrace(exc)
@@ -301,7 +303,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
 
       # Reference uploaded python or images by natural language  "In the first image...",
 
-      totalUploadSize = 0
+      dynUploadsSize = 0
       filesToProcess  = []
 
 
@@ -337,7 +339,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
                 continue
 
             sz = pthF.stat().st_size
-            totalUploadSize += sz
+            dynUploadsSize += sz
             filesToProcess.append({
                 "category": "code",
                 "path": pthF,
@@ -368,7 +370,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
           matchedFiles = list( dirContext.rglob(tp[1]) )
           for idx1, pthF in enumerate(matchedFiles):
             sz = pthF.stat().st_size
-            totalUploadSize += sz
+            dynUploadsSize += sz
             filesToProcess.append({
                 "category": "context",
                 "path": pthF,
@@ -388,7 +390,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
         for idx1, pthImg in enumerate(matchedImgs):
           if pthImg.is_file() and pthImg.suffix.lower() in [".png", ".jpg", ".jpeg"]:
             sz = pthImg.stat().st_size
-            totalUploadSize += sz
+            dynUploadsSize += sz
             mimeType = "image/png" if pthImg.suffix.lower() == ".png" else "image/jpeg"
             filesToProcess.append({
                 "category": "image",
@@ -403,9 +405,9 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
 
 
 
-      print(f"\ttotal upload size { int(100*totalUploadSize/1024)/100 } kB" )
-      if totalUploadSize > 300 * 1024:
-          print(f"[chat_completion] total filesize {totalUploadSize/1024:.2f} kB exceeds 300 kB limit. Exiting.")
+      print(f"\tdyn files upload size { int(100*dynUploadsSize/1024)/100 } kB" )
+      if dynUploadsSize > 500 * 1024:
+          print(f"[chat_completion] total filesize {dynUploadsSize/1024:.2f} kB exceeds 500 kB limit. Exiting.")
           sys.exit(-1)
 
 
@@ -542,7 +544,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
   cacheId = dirChat / ".cache.cfg"
   cache = None
   # 300kB   ~>>  32k token minimum
-  if totalUploadSize > 100 * 1024:
+  if lenCtx > 100 * 1024:
 
     if cacheId.exists():
         prevId = cacheId.read_text(encoding="utf-8").strip()
@@ -555,7 +557,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
             cacheId.unlink()
 
     if not cache:
-        print("\tBuilding new Context Cache (this may take a moment)...")
+        print("\tbuilding new Context Cache...")
         try:
             static_parts = []
             if arcCtx != "":
@@ -570,7 +572,8 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
                           parts=static_parts,
                         ),
                     ],
-                    ttl="21600s", # keep alive for 6 hours
+                    # ttl="21600s", # keep alive for  6 hours
+                    ttl="600s",   # keep alive for 10 min
                 )
             )
             cacheId.write_text(cache.name, encoding="utf-8")
