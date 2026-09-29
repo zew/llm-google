@@ -96,11 +96,14 @@ def recentMdFiles(ccNum=None):
         mdFiles = []
         for idx1, child in enumerate(pthHighestDir.iterdir()):
             if child.is_file() and child.suffix == ".md":
-                mdFiles.append(child)
+                # only request and response files
+                if child.name.startswith("req") or child.name.startswith("rsp"):
+                    mdFiles.append(child)
 
         # sort by the NUMBER in the filename
         def numericKey(pth):
-            match = re.search(r"(\d+)", pth.stem)
+            # matching optional hyphen and leading zeros (e.g., req1, req-01, rsp02)
+            match = re.search(r"(?:req|rsp)-?(\d+)", pth.stem, re.IGNORECASE)
             if match:
                 return int(match.group(1))
             else:
@@ -110,8 +113,8 @@ def recentMdFiles(ccNum=None):
 
         nextIdx = floor(len(mdFiles) / 2)
 
-        nextReq = f"req{nextIdx + 1}.md"
-        nextRsp = f"rsp{nextIdx + 1}.md"
+        nextReq = f"req-{nextIdx + 1:02d}.md"
+        nextRsp = f"rsp-{nextIdx + 1:02d}.md"
 
         return pthHighestDir, mdFiles, nextReq, nextRsp
 
@@ -167,7 +170,8 @@ def buildSlugExt(reqFile):
     reqFiles = list(inpPth.glob("req*.md"))
     
     def numericKey(pth):
-        match = re.search(r"(\d+)", pth.stem)
+        # matching optional hyphen and leading zeros for request files
+        match = re.search(r"req-?(\d+)", pth.stem, re.IGNORECASE)
         if match:
             return int(match.group(1))
         else:

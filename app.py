@@ -84,8 +84,12 @@ if inpPth is None:
 
 
 print(f"inp path {inpPth}")
-for idx, sq in enumerate(fSeq):
-  print(f"\t {sq}")
+cntTotal = len(fSeq)
+for idx1, sq in enumerate(fSeq):
+  if idx1 < 2 or idx1 >= cntTotal - 2:
+      print(f"\t {sq}")
+  # elif idx1 == 2:
+  #    print(f"\t ...")
 print(f"\t  next req name {nextReq} - next resp name is {nextRsp}")
 
 
@@ -115,7 +119,7 @@ if isNew:
     if not pthCfg.exists():
         pthCfg.write_text(configSet, encoding="utf-8")
 
-    createNewReq(nextPth, "req1.md")
+    createNewReq(nextPth, "req-01.md")
 
   except Exception as exc:
     stackTrace(exc)

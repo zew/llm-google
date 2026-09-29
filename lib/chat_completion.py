@@ -234,7 +234,8 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
                   mdFiles = list(childDir.glob("*.md"))
                   def numericKey(pth):
                       # extracting numeric sequence from filename to maintain conversation order
-                      match = re.search(r"(\d+)", pth.stem)
+                      # handling optional hyphens and leading zeros (req1, req-01, rsp02)
+                      match = re.search(r"(?:req|rsp)-?(\d+)", pth.stem, re.IGNORECASE)
                       if match:
                           return int(match.group(1))
                       return 0
@@ -427,16 +428,18 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
           pthF = fObj["path"]
           cat  = fObj["category"]
           sz   = fObj["size"]
+          lg   = fObj['lang']
+
 
           if cat == "code":
             fileCnt = pthF.read_text(encoding="utf-8")
             pthRel  = pthF.relative_to(dirChat)
             prts.append(
               types.Part.from_text(
-                  text=f"File {pthRel}:\n```{fObj['lang']} \n{fileCnt}\n```\n"
+                  text=f"File {pthRel}:\n```{lg} \n{fileCnt}\n```\n"
               )
             )
-            print(f"\t{fObj['lang']:10} file: {pthRel:20} ({sz:8} bytes)")
+            print(f"\t{lg:10} file: {str(pthRel):20} ({sz:8} bytes)")
 
           elif cat == "context":
             pthRel = pthF.relative_to(dirContext)
@@ -447,7 +450,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
                     mime_type=fObj["mime"],
                 )
             )
-            print(f"\t{fObj['lang']:10} file: {pthRel:20} ({sz:8} bytes)")
+            print(f"\t        file: {str(pthRel):20} ({sz:8} bytes)")
 
           elif cat == "image":
             bts = pthF.read_bytes()
@@ -558,7 +561,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
 
     # tools and caching are mutually exclusive
     # cache storage is expensive anyway
-    
+
     if cacheId.exists():
         prevId = cacheId.read_text(encoding="utf-8").strip()
         try:
@@ -581,7 +584,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
                     # system_instruction=cntSysPrompt,   #  for simplicity of code, we always add sys prompt with system_instruction =
                     contents=[
                        types.Content(
-                          role="user", 
+                          role="user",
                           parts=static_parts,
                         ),
                     ],
