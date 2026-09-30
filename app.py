@@ -88,8 +88,8 @@ cntTotal = len(fSeq)
 for idx1, sq in enumerate(fSeq):
   if idx1 < 2 or idx1 >= cntTotal - 2:
       print(f"\t {sq}")
-  # elif idx1 == 2:
-  #    print(f"\t ...")
+  elif idx1 == 2:
+     print(f"\t ...")
 print(f"\t  next req name {nextReq} - next resp name is {nextRsp}")
 
 
