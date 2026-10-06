@@ -419,7 +419,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
                 "mime": mimeType,
                 "size": sz
             })
-            print(f"\t  {mimeType:16} file: {pthImg.name} {sz/1024:.1f} kB")
+            print(f"\t  {mimeType:12} file: {pthImg.name:18} {sz/1024:.1f} kB")
       except Exception as exc:
         stackTrace(exc)
         print("[chat_completion] failed to collect image files")
