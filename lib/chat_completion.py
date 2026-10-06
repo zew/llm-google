@@ -271,6 +271,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
   #      Path("req2.md").read_text(),
   #    ]
   cnts = []
+  cntsSize = 0
 
 
   # LAST message gets files attached - important for uploading changed code
@@ -280,6 +281,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
   for idx, pthMarkdown in enumerate(fileSeq):
 
     txt = pthMarkdown.read_text(encoding="utf-8").strip()
+    cntsSize += len(txt)
 
     if txt == "":
       print(f"  skipping empty file {pthMarkdown}")
@@ -364,7 +366,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
                 "size": sz
             })
             pthRel = pthF.relative_to(dirChat)
-            print(f"\t  {tp[0]:10} file: {pthRel} {sz/1024:.1f} kB")
+            print(f"\t  {tp[0]:10} file: {str(pthRel):20} {sz/1024:.1f} kB")
       except Exception as exc:
         stackTrace(exc)
         print("[chat_completion] failed to collect coding files")
@@ -396,7 +398,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
                 "size": sz
             })
             pthRel = pthF.relative_to(dirContext)
-            print(f"\t  {tp[0]:10} file: {pthRel} {sz/1024:.1f} kB")
+            print(f"\t  {tp[0]:10} file: {str(pthRel):20} {sz/1024:.1f} kB")
       except Exception as exc:
         stackTrace(exc)
         print("[chat_completion] failed to additional markdown in dir context")
@@ -426,7 +428,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
 
       print(f"\tadding {len(filesToProcess):2} files context, code, images - {dynFileSize/1024:.1f} kB" )
       if dynFileSize > 500 * 1024:
-          print(f"[chat_completion] total filesize {dynFileSize/1024:.2f} kB exceeds 500 kB limit. Exiting.")
+          print(f"[chat_completion] total filesize {dynFileSize/1024:.1f} kB exceeds 500 kB limit. Exiting.")
           sys.exit(-1)
 
 
@@ -498,9 +500,10 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
 
     cnts.append(el)
 
+    print(f"\tmessages from this chat {cntsSize/1024:.1f} kB")
 
 
-    # create next resquest markdown and open in editor
+    # create next request markdown and open in editor
     if (len(cnts)%2) == 0:
       createNewReq(dirChat, nextReq)
 
