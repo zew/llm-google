@@ -1,5 +1,10 @@
 # Chat completion for google LLMs
 
+```bash
+taskkill /F /IM python.exe
+```
+
+
 Some parameters can be specified in `config.json` 
 
 ```json

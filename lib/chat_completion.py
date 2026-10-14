@@ -302,7 +302,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
           )
         )
         lenCtx = float(len(arcCtx))
-        print(f"  adding {len(arcChats)} archived chats - {lenCtx/1024:.1f} kB as context")
+        print(f"  adding {len(arcChats)} archived chats - {lenCtx/1024:5.1f} kB as context")
 
 
     prts.append(
@@ -331,8 +331,10 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
       try:
         fileTypesCode = [
            [ "CSV"        , "*.csv"  ],
+           [ "TSV"        , "*.tsv"  ],
            [ "Json"       , "*.json" ],
            [ "Yaml"       , "*.yaml" ],
+           [ "XML"        , "*.xml"  ],
 
            [ "HTML"       , "*.html" ],
            [ "JavaScript" , "*.js"   ],
@@ -366,7 +368,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
                 "size": sz
             })
             pthRel = pthF.relative_to(dirChat)
-            print(f"\t  {tp[0]:10} file: {str(pthRel):20} {sz/1024:.1f} kB")
+            print(f"\t  {tp[0]:10} file: {str(pthRel):20} {sz/1024:5.1f} kB")
       except Exception as exc:
         stackTrace(exc)
         print("[chat_completion] failed to collect coding files")
@@ -379,6 +381,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
         additionalMarkdown = [
             [ "PDF"                  , "*.pdf"    , "application/pdf"                                                              ],
             [ "Markdown"             , "*.md"     , "text/plain"                                                                   ],
+            [ "Text"                 , "*.txt"    , "text/plain"                                                                   ],
             # These are not processed by Google AI
             #   use scripts/offfice-to-pdf.py
 
@@ -398,7 +401,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
                 "size": sz
             })
             pthRel = pthF.relative_to(dirContext)
-            print(f"\t  {tp[0]:10} file: {str(pthRel):20} {sz/1024:.1f} kB")
+            print(f"\t  {tp[0]:10} file: {str(pthRel):20} {sz/1024:5.1f} kB")
       except Exception as exc:
         stackTrace(exc)
         print("[chat_completion] failed to additional markdown in dir context")
@@ -419,16 +422,16 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
                 "mime": mimeType,
                 "size": sz
             })
-            print(f"\t  {mimeType:12} file: {pthImg.name:18} {sz/1024:.1f} kB")
+            print(f"\t  {mimeType:12} file: {pthImg.name:18} {sz/1024:5.1f} kB")
       except Exception as exc:
         stackTrace(exc)
         print("[chat_completion] failed to collect image files")
 
 
 
-      print(f"\tadding {len(filesToProcess):2} files context, code, images - {dynFileSize/1024:.1f} kB" )
+      print(f"\tadding {len(filesToProcess):2} files context, code, images - {dynFileSize/1024:5.1f} kB" )
       if dynFileSize > 500 * 1024:
-          print(f"[chat_completion] total filesize {dynFileSize/1024:.1f} kB exceeds 500 kB limit. Exiting.")
+          print(f"[chat_completion] total filesize {dynFileSize/1024:5.1f} kB exceeds 500 kB limit. Exiting.")
           sys.exit(-1)
 
 
@@ -500,7 +503,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
 
     cnts.append(el)
 
-    print(f"\tmessages from this chat {cntsSize/1024:.1f} kB")
+    print(f"\tmessages from this chat {cntsSize/1024:5.1f} kB")
 
 
     # create next request markdown and open in editor
