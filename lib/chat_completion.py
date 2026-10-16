@@ -368,7 +368,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
                 "size": sz
             })
             pthRel = pthF.relative_to(dirChat)
-            print(f"\t  {tp[0]:10} file: {str(pthRel):20} {sz/1024:5.1f} kB")
+            print(f"\t  {tp[0]:10} {str(pthRel):26} {sz/1024:5.1f} kB")
       except Exception as exc:
         stackTrace(exc)
         print("[chat_completion] failed to collect coding files")
@@ -401,7 +401,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
                 "size": sz
             })
             pthRel = pthF.relative_to(dirContext)
-            print(f"\t  {tp[0]:10} file: {str(pthRel):20} {sz/1024:5.1f} kB")
+            print(f"\t  {tp[0]:10} {str(pthRel):26} {sz/1024:5.1f} kB")
       except Exception as exc:
         stackTrace(exc)
         print("[chat_completion] failed to additional markdown in dir context")
@@ -422,7 +422,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
                 "mime": mimeType,
                 "size": sz
             })
-            print(f"\t  {mimeType:12} file: {pthImg.name:18} {sz/1024:5.1f} kB")
+            print(f"\t  {mimeType:12} {pthImg.name:24} {sz/1024:5.1f} kB")
       except Exception as exc:
         stackTrace(exc)
         print("[chat_completion] failed to collect image files")
@@ -452,7 +452,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
                   text=f"File {pthRel}:\n```{lg} \n{fileCnt}\n```\n"
               )
             )
-            # print(f"\t{lg:10} file: {str(pthRel):20} ({sz:8} bytes)")
+            # print(f"\t{lg:10} {str(pthRel):20} ({sz:8} bytes)")
 
           elif cat == "context":
             pthRel = pthF.relative_to(dirContext)
@@ -463,7 +463,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
                     mime_type=fObj["mime"],
                 )
             )
-            # print(f"\t        file: {str(pthRel):20} ({sz:8} bytes)")
+            # print(f"\t        {str(pthRel):20} ({sz:8} bytes)")
 
           elif cat == "image":
             bts = pthF.read_bytes()
@@ -503,7 +503,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
 
     cnts.append(el)
 
-    print(f"\tmessages from this chat {cntsSize/1024:5.1f} kB")
+    print(f"\tmessages from this chat                 {cntsSize/1024:5.1f} kB")
 
 
     # create next request markdown and open in editor
@@ -636,8 +636,9 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
     ),
 
     # preventing model from cutting answers short
-    presence_penalty  = 0.1,
-    frequency_penalty = 0.1,
+    # no longer supported with gemini-4-argon
+    # presence_penalty  = 0.1,
+    # frequency_penalty = 0.1,
 
     cached_content = cache.name if cache else None,
   )
