@@ -695,8 +695,14 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
         history=history
     )
 
+    final_usage = None
+
     # latest message - stream through chat session
     for chunk in chat.send_message_stream(latest_message_parts):
+
+      if hasattr(chunk, "usage_metadata") and chunk.usage_metadata:
+          final_usage = chunk.usage_metadata
+
 
       if not chunk.candidates or not chunk.candidates[0].content or not chunk.candidates[0].content.parts:
           print("not chunk.candidates, chunk.candidates[0].content, chunk.candidates[0].content.parts")
@@ -771,6 +777,19 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
             for idx1, gChunk in enumerate(meta.grounding_chunks):
               if hasattr(gChunk, "web") and gChunk.web and hasattr(gChunk.web, "uri"):
                 rsp += f"\t{idx1}: {gChunk.web.uri}\n"
+
+
+    # token & caching breakdown AFTER the loop finishes
+    if final_usage:
+        print("\n--- Usage Metadata ---")
+        print(f"Prompt (Input) Tokens:  {final_usage.prompt_token_count}")
+        print(f"Cached Input Tokens:    {final_usage.cached_content_token_count}")
+        print(f"Response Output Tokens: {final_usage.candidates_token_count}")
+        print(f"Thinking Tokens:        {final_usage.thoughts_token_count}")
+        print(f"Total Tokens:           {final_usage.total_token_count}")
+        #  raw object:
+        # print(final_usage)
+
 
   except errors.APIError as exc:
       print(f"\nchat_completion API ERROR")
