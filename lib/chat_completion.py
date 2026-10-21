@@ -695,13 +695,13 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
         history=history
     )
 
-    final_usage = None
+    usg = None # usage stats
 
     # latest message - stream through chat session
     for chunk in chat.send_message_stream(latest_message_parts):
 
       if hasattr(chunk, "usage_metadata") and chunk.usage_metadata:
-          final_usage = chunk.usage_metadata
+          usg = chunk.usage_metadata
 
 
       if not chunk.candidates or not chunk.candidates[0].content or not chunk.candidates[0].content.parts:
@@ -780,15 +780,14 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
 
 
     # token & caching breakdown AFTER the loop finishes
-    if final_usage:
-        print("\n--- Usage Metadata ---")
-        print(f"Prompt (Input) Tokens:  {final_usage.prompt_token_count}")
-        print(f"Cached Input Tokens:    {final_usage.cached_content_token_count}")
-        print(f"Response Output Tokens: {final_usage.candidates_token_count}")
-        print(f"Thinking Tokens:        {final_usage.thoughts_token_count}")
-        print(f"Total Tokens:           {final_usage.total_token_count}")
-        #  raw object:
-        # print(final_usage)
+    if usg:
+        print("\n  --- Usage Metadata ---")
+        print(f"\t Prompt (Input) Tokens:  {(usg.prompt_token_count or 0):9}")
+        print(f"\t Cached Input Tokens:    {(usg.cached_content_token_count or 0):9}")
+        print(f"\t Response Output Tokens: {(usg.candidates_token_count or 0):9}")
+        print(f"\t Thinking Tokens:        {(usg.thoughts_token_count or 0):9}")
+        print(f"\t Total Tokens:           {(usg.total_token_count or 0):9}")
+        # print(final_usage)  #  raw object
 
 
   except errors.APIError as exc:
