@@ -120,14 +120,14 @@ def billing(usg, mdl, cntInpImgs=0, outImgDims=None):
     # defining standard per-million token rates without promotional discounts
     modelPricing = {
         "gemini-3.1-pro-preview": [
-            [ "prompt_token_count",       2.00, "Prompt (Input) Tokens"  ],
-            [ "thoughts_token_count",    12.00, "Thinking Tokens"        ],
-            [ "candidates_token_count",  12.00, "Response Output Tokens" ],
+            [ "prompt_token_count",       2.00, "Prompt (Input)"  ],
+            [ "thoughts_token_count",    12.00, "Thinking"        ],
+            [ "candidates_token_count",  12.00, "Response Output" ],
         ],
         "gemini-4-argon": [
-            [ "prompt_token_count",       4.00, "Prompt (Input) Tokens"  ],
-            [ "thoughts_token_count",    20.00, "Thinking Tokens"        ],
-            [ "candidates_token_count",  20.00, "Response Output Tokens" ],
+            [ "prompt_token_count",       4.00, "Prompt (Input)"  ],
+            [ "thoughts_token_count",    20.00, "Thinking"        ],
+            [ "candidates_token_count",  20.00, "Response Output" ],
         ],
 
         # billing output images via api token representation 
@@ -137,14 +137,14 @@ def billing(usg, mdl, cntInpImgs=0, outImgDims=None):
         #    = $0.24  per img 
         #    = $0.134 per img or 
         "gemini-3-pro-image-preview": [
-            [ "prompt_token_count",       2.00, "Prompt (Input) Tokens"  ],
-            [ "thoughts_token_count",    12.00, "Thinking Tokens"        ],
-            [ "candidates_token_count", 120.00, "Response Output Tokens" ],
+            [ "prompt_token_count",       2.00, "Prompt (Input)"  ],
+            [ "thoughts_token_count",    12.00, "Thinking"        ],
+            [ "candidates_token_count", 120.00, "Response Output" ],
         ],
         "gemini-3.1-flash-image-preview": [
-            [ "prompt_token_count",       0.50, "Prompt (Input) Tokens"  ],
-            [ "thoughts_token_count",     3.00, "Thinking Tokens"        ],
-            [ "candidates_token_count",  60.00, "Response Output Tokens" ],
+            [ "prompt_token_count",       0.50, "Prompt (Input)"  ],
+            [ "thoughts_token_count",     3.00, "Thinking"        ],
+            [ "candidates_token_count",  60.00, "Response Output" ],
         ],
     }
 
@@ -154,7 +154,7 @@ def billing(usg, mdl, cntInpImgs=0, outImgDims=None):
     # falling back to default pro pricing when model is unmapped
     cfgMdl = modelPricing.get(mdl, modelPricing["gemini-3.1-pro-preview"])
 
-    print("\n  --- Usage Metadata ---")
+    print(f"\t {' ':24} Tokens     Cost")
 
     cntTotal  = 0
     costTotal = 0.0
@@ -197,10 +197,10 @@ def billing(usg, mdl, cntInpImgs=0, outImgDims=None):
             sfx       = "imgs" if cntOut > 1 else "img"
             imgInfo = f"   - for {cntOut} x {outImgDims[0]} {sfx}"
 
-        print(f"\t {lbl + ':':24} {cntK:6.1f} k Tokens   $ {cost:4.2f}{imgInfo}")
+        print(f"\t {lbl + ':':24} {cntK:6.1f}k    ${cost:4.2f}{imgInfo}")
 
     cntTotalK = cntTotal / 1000.0
-    print(f"\t {'Total Tokens:':24} {cntTotalK:6.1f} k Tokens   $ {costTotal:4.2f}")
+    print(f"\t {'Total Tokens:':24} {cntTotalK:6.1f}k    ${costTotal:4.2f}")
 
 
 
