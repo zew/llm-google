@@ -3,6 +3,7 @@ from   pathlib  import Path
 import json
 import sys
 import re
+import struct
 
 from   google import genai
 from   google.genai import types
@@ -105,6 +106,103 @@ def blocksStore(blocks, outDir):
             pth.write_text(cnt, encoding="utf-8")
 
 
+def getImgDim(bts):
+
+    # extracting width and height from png ihdr chunk bytes 16..24
+    if len(bts) >= 24 and bts[:8] == b"\x89PNG\r\n\x1a\n":
+        w, h = struct.unpack(">II", bts[16:24])
+        return f"{w}x{h}"
+    return "1024x1024"
+
+
+def billing(usg, mdl, cntInpImgs=0, outImgDims=None):
+
+    # defining standard per-million token rates without promotional discounts
+    modelPricing = {
+        "gemini-3.1-pro-preview": [
+            [ "prompt_token_count",       2.00, "Prompt (Input) Tokens"  ],
+            [ "thoughts_token_count",    12.00, "Thinking Tokens"        ],
+            [ "candidates_token_count",  12.00, "Response Output Tokens" ],
+        ],
+        "gemini-4-argon": [
+            [ "prompt_token_count",       4.00, "Prompt (Input) Tokens"  ],
+            [ "thoughts_token_count",    20.00, "Thinking Tokens"        ],
+            [ "candidates_token_count",  20.00, "Response Output Tokens" ],
+        ],
+
+        # billing output images via api token representation 
+        #       2000 tokens for    4k img 
+        #       1120 tokens for 1k/2k img, 
+        #              at $120/1m 
+        #    = $0.24  per img 
+        #    = $0.134 per img or 
+        "gemini-3-pro-image-preview": [
+            [ "prompt_token_count",       2.00, "Prompt (Input) Tokens"  ],
+            [ "thoughts_token_count",    12.00, "Thinking Tokens"        ],
+            [ "candidates_token_count", 120.00, "Response Output Tokens" ],
+        ],
+        "gemini-3.1-flash-image-preview": [
+            [ "prompt_token_count",       0.50, "Prompt (Input) Tokens"  ],
+            [ "thoughts_token_count",     3.00, "Thinking Tokens"        ],
+            [ "candidates_token_count",  60.00, "Response Output Tokens" ],
+        ],
+    }
+
+    if not usg:
+        return
+
+    # falling back to default pro pricing when model is unmapped
+    cfgMdl = modelPricing.get(mdl, modelPricing["gemini-3.1-pro-preview"])
+
+    print("\n  --- Usage Metadata ---")
+
+    cntTotal  = 0
+    costTotal = 0.0
+
+    for idx1, row in enumerate(cfgMdl):
+        attrName = row[0]
+        costPerM = row[1]
+        lbl      = row[2]
+
+        cntTok = getattr(usg, attrName, 0) or 0
+
+        # skipping empty token categories
+        if cntTok == 0:
+            continue
+
+        # computing cost from per-million rate and accumulating totals
+        cntK       =  cntTok / 1000.0
+        cost       = (cntTok / 1000000.0) * costPerM
+        cntTotal  += cntTok
+        costTotal += cost
+
+        imgInfo = ""
+
+        # appending input image count and per-image token average when images were uploaded
+        if attrName == "prompt_token_count" and cntInpImgs > 0:
+            cntImgTok = 0
+            details = getattr(usg, "prompt_tokens_details", None)
+            if details:
+                for idx2, dtl in enumerate(details):
+                    if "IMAGE" in str( getattr(dtl, "modality", "") ).upper():
+                        cntImgTok += (getattr(dtl, "token_count", 0) or 0)
+            if cntImgTok == 0:
+                cntImgTok = cntInpImgs * 1120
+            perImgK   = (cntImgTok / cntInpImgs) / 1000.0
+            imgInfo = f"   - {cntInpImgs} imgs á {perImgK:.1f} k"
+
+        # appending generated image count and pixel dimensions when output images exist
+        if attrName == "candidates_token_count" and outImgDims and len(outImgDims) > 0:
+            cntOut    = len(outImgDims)
+            sfx       = "imgs" if cntOut > 1 else "img"
+            imgInfo = f"   - for {cntOut} x {outImgDims[0]} {sfx}"
+
+        print(f"\t {lbl + ':':24} {cntK:6.1f} k Tokens   $ {cost:4.2f}{imgInfo}")
+
+    cntTotalK = cntTotal / 1000.0
+    print(f"\t {'Total Tokens:':24} {cntTotalK:6.1f} k Tokens   $ {costTotal:4.2f}")
+
+
 
 
 def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=False, isGrounding=False):
@@ -121,15 +219,12 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
        gemini-3.1-flash-lite                Cost-efficient, fast, high-volume.
        gemini-3.1-pro-preview-customtools   specifically for bash and custom tools.
 
-       gemini-2.5-pro, gemini-2.5-flash, gemini-2.5-flash-lite
-
 
   For image creation
 
       gemini-3-pro-image-preview
       gemini-3.1-flash-image-preview
 
-      gemini-2.5-flash-image-preview
 
 
   """
@@ -271,11 +366,13 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
   #      Path("req2.md").read_text(),
   #    ]
   cnts = []
-  cntsSize = 0
+  cntsSize = len(cntSysPrompt)
+  print(f"\tsystem prompt                           {cntsSize/1024:5.1f} kB")
 
 
   # LAST message gets files attached - important for uploading changed code
   lastIdx = len(fileSeq) - 1
+  cntInpImgs = 0
 
 
   for idx, pthMarkdown in enumerate(fileSeq):
@@ -415,6 +512,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
           if pthImg.is_file() and pthImg.suffix.lower() in [".png", ".jpg", ".jpeg"]:
             sz = pthImg.stat().st_size
             dynFileSize += sz
+            cntInpImgs  += 1
             mimeType = "image/png" if pthImg.suffix.lower() == ".png" else "image/jpeg"
             filesToProcess.append({
                 "category": "image",
@@ -677,7 +775,8 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
 
 
   rsp = ""
-  imgIdx = 0
+  imgIdx     = 0
+  outImgDims = []
 
   # ensuring unified output directory for generated images exists
   imgDir = dirChat / "extracted_images"
@@ -733,6 +832,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
                   else:
                     break
               outPth.write_bytes(part.inline_data.data)
+              outImgDims.append(getImgDim(part.inline_data.data))
               print(f"\nimage saved: {outPth}")
               imgIdx += 1
 
@@ -753,6 +853,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
                   # download the actual bytes using the file_uri provided by the API
                   fileBytes = client.files.download(name=part.file_data.file_uri)
                   outPth.write_bytes(fileBytes)
+                  outImgDims.append(getImgDim(fileBytes))
                   print(f"\nimage saved from file_data: {outPth}")
                   imgIdx += 1
               except Exception as exc:
@@ -780,14 +881,8 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
 
 
     # token & caching breakdown AFTER the loop finishes
-    if usg:
-        print("\n  --- Usage Metadata ---")
-        print(f"\t Prompt (Input) Tokens:  {(usg.prompt_token_count or 0):9}")
-        print(f"\t Cached Input Tokens:    {(usg.cached_content_token_count or 0):9}")
-        print(f"\t Response Output Tokens: {(usg.candidates_token_count or 0):9}")
-        print(f"\t Thinking Tokens:        {(usg.thoughts_token_count or 0):9}")
-        print(f"\t Total Tokens:           {(usg.total_token_count or 0):9}")
-        # print(final_usage)  #  raw object
+    billing(usg, mdl, cntInpImgs, outImgDims)
+    # print(final_usage)  #  raw object
 
 
   except errors.APIError as exc:
