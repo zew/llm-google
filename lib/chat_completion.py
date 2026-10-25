@@ -120,14 +120,14 @@ def billing(usg, mdl, cntInpImgs=0, outImgDims=None):
     # defining standard per-million token rates without promotional discounts
     modelPricing = {
         "gemini-3.1-pro-preview": [
-            [ "prompt_token_count",       2.00, "Prompt (Input)"  ],
-            [ "thoughts_token_count",    12.00, "Thinking"        ],
-            [ "candidates_token_count",  12.00, "Response Output" ],
+            [ "prompt_token_count",       2.00, "prompt / input"  ],
+            [ "thoughts_token_count",    12.00, "thinking"        ],
+            [ "candidates_token_count",  12.00, "response / output" ],
         ],
         "gemini-4-argon": [
-            [ "prompt_token_count",       4.00, "Prompt (Input)"  ],
-            [ "thoughts_token_count",    20.00, "Thinking"        ],
-            [ "candidates_token_count",  20.00, "Response Output" ],
+            [ "prompt_token_count",       4.00, "prompt / input"  ],
+            [ "thoughts_token_count",    20.00, "thinking"        ],
+            [ "candidates_token_count",  20.00, "response / output" ],
         ],
 
         # billing output images via api token representation 
@@ -137,14 +137,14 @@ def billing(usg, mdl, cntInpImgs=0, outImgDims=None):
         #    = $0.24  per img 
         #    = $0.134 per img or 
         "gemini-3-pro-image-preview": [
-            [ "prompt_token_count",       2.00, "Prompt (Input)"  ],
-            [ "thoughts_token_count",    12.00, "Thinking"        ],
-            [ "candidates_token_count", 120.00, "Response Output" ],
+            [ "prompt_token_count",       2.00, "prompt / input"  ],
+            [ "thoughts_token_count",    12.00, "thinking"        ],
+            [ "candidates_token_count", 120.00, "response / output" ],
         ],
         "gemini-3.1-flash-image-preview": [
-            [ "prompt_token_count",       0.50, "Prompt (Input)"  ],
-            [ "thoughts_token_count",     3.00, "Thinking"        ],
-            [ "candidates_token_count",  60.00, "Response Output" ],
+            [ "prompt_token_count",       0.50, "prompt / input"  ],
+            [ "thoughts_token_count",     3.00, "thinking"        ],
+            [ "candidates_token_count",  60.00, "response / output" ],
         ],
     }
 
@@ -432,6 +432,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
            [ "Json"       , "*.json" ],
            [ "Yaml"       , "*.yaml" ],
            [ "XML"        , "*.xml"  ],
+           [ "LSS"        , "*.lss"  ],  # limesurvey survey xml
 
            [ "HTML"       , "*.html" ],
            [ "JavaScript" , "*.js"   ],
