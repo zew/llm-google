@@ -1,6 +1,12 @@
 # Chat completion for google LLMs
 
+## Python setup
+
+
 ```bash
+uv pip install --system -U google_genai
+
+
 taskkill /F /IM python.exe
 
 
