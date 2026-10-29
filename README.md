@@ -2,6 +2,12 @@
 
 ```bash
 taskkill /F /IM python.exe
+
+
+#  GOOGLE_CLOUD_API_KEY is saved via
+gcloud auth application-default login
+# C:\users\pbu\AppData\Roaming\gcloud\application_default_credentials.json
+
 ```
 
 

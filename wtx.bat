@@ -1,1 +1,1 @@
-wt -p "llm - green" -d .
+wt -p "llm - green" -d "C:\users\pbu\Documents\zew_work\git\python\llm-google" --title "LLM Google" --suppressApplicationTitle
