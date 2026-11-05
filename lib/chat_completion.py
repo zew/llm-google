@@ -399,7 +399,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
           )
         )
         lenCtx = float(len(arcCtx))
-        print(f"  adding {len(arcChats)} archived chats - {lenCtx/1024:5.1f} kB as context")
+        print(f"\tadding {len(arcChats)} archived chats - {lenCtx/1024:5.1f} kB as context")
 
 
     prts.append(
