@@ -114,6 +114,10 @@ if isNew:
     nextPth = Path(inpPth).parent / nextCC
     nextPth.mkdir(parents=True, exist_ok=True)
 
+    # creating context subdirectory automatically
+    ctxPth = nextPth / "context"
+    ctxPth.mkdir(parents=True, exist_ok=True)
+
     # writing config file
     pthCfg = nextPth / "set.cfg"
     if not pthCfg.exists():

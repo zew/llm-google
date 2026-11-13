@@ -5,6 +5,7 @@ import sys
 import re
 import struct
 
+from   markitdown import MarkItDown
 from   google import genai
 from   google.genai import types
 
@@ -423,10 +424,39 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
       dynFileSize = 0
       filesToProcess  = []
 
+      dirContext = dirChat / "context"
+      dirContext.mkdir(parents=True, exist_ok=True)
 
-      # collecting code files
+
+      # warn about stray files or directories still in dirChat (instead of dirContext) and break
+      strayItems = []
+      for pthItem in dirChat.iterdir():
+        if pthItem.is_dir():
+          if pthItem.name == "context" or pthItem.name == "extracted_images" or pthItem.name.startswith("extracted_blocks_"):
+            continue
+          strayItems.append(pthItem.name + "/")
+        elif pthItem.is_file():
+          if pthItem.name in ["set.cfg", ".cache.cfg"]:
+            continue
+          if pthItem.suffix.lower() in [".png", ".jpg", ".jpeg"]:
+            continue
+          if re.match(r"^(?:req|rsp)-?\d+\.(?:md|json)$", pthItem.name, re.IGNORECASE):
+            continue
+          strayItems.append(pthItem.name)
+
+      if len(strayItems) > 0:
+        print(f"stray files in '{dirChat}' that belong into '{dirContext}':")
+        for sItem in strayItems:
+          print(f"\t   - {sItem}")
+        print(f"move into {dirContext}")
+        sys.exit(-1)
+
+      # collecting text-based files (Code + Markdown)
       try:
-        fileTypesCode = [
+        fileTypesTextAndCode = [
+           [ "Markdown"   , "*.md"   ],
+           [ "Text"       , "*.txt"  ],
+
            [ "CSV"        , "*.csv"  ],
            [ "TSV"        , "*.tsv"  ],
            [ "Json"       , "*.json" ],
@@ -445,16 +475,16 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
            [ "Module"     , "*.mod"  ],
            [ "modSum"     , "*.sum"  ],
         ]
-        for tp in fileTypesCode:
-          matchedFiles = list( dirChat.rglob(tp[1]) )
+        for tp in fileTypesTextAndCode:
+          matchedFiles = list( dirContext.rglob(tp[1]) )
           for idx1, pthF in enumerate(matchedFiles):
 
             # skipping output directories to prevent recursive feedback loops
             if "extracted_blocks_" in str(pthF):
-                print(f"\t  {tp[0]:10} skipping {pthF.relative_to(dirChat)}")
+                print(f"\t  {tp[0]:10} skipping {pthF.relative_to(dirContext)}")
                 continue
             if "extracted_images" in str(pthF):
-                print(f"\t  {tp[0]:10} skipping {pthF.relative_to(dirChat)}")
+                print(f"\t  {tp[0]:10} skipping {pthF.relative_to(dirContext)}")
                 continue
 
             sz = pthF.stat().st_size
@@ -471,45 +501,61 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
         stackTrace(exc)
         print("[chat_completion] failed to collect coding files")
 
-
-
-      # collecting additonal mardown files from subdir context
-      dirContext = dirChat / "context"
+      # binary documents - PDFs, Microsoft Office 
       try:
-        additionalMarkdown = [
-            [ "PDF"                  , "*.pdf"    , "application/pdf"                                                              ],
-            [ "Markdown"             , "*.md"     , "text/plain"                                                                   ],
-            [ "Text"                 , "*.txt"    , "text/plain"                                                                   ],
-            # These are not processed by Google AI
-            #   use scripts/offfice-to-pdf.py
-
-            # [ "Microsoft Word"       , "*.docx"   , "application/vnd.openxmlformats-officedocument.wordprocessingml.document"     ],
-            # [ "Microsoft Powerpoint" , "*.pptx"   , "application/vnd.openxmlformats-officedocument.presentationml.presentation"   ],
+        # these are not processed by Google AI
+        #   use markitdown switch
+        uploadAsMarkdown = [
+            [ "Microsoft Word"       , "*.docx"   , "application/vnd.openxmlformats-officedocument.wordprocessingml.document"     ],
+            [ "Microsoft Powerpoint" , "*.pptx"   , "application/vnd.openxmlformats-officedocument.presentationml.presentation"   ],
+            [ "Microsoft Excel"      , "*.xlsx"   , "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"           ],
         ]
-        for tp in additionalMarkdown:
-          matchedFiles = list( dirContext.rglob(tp[1]) )
-          for idx1, pthF in enumerate(matchedFiles):
-            sz = pthF.stat().st_size
-            dynFileSize += sz
-            filesToProcess.append({
-                "category": "context",
-                "path": pthF,
-                "mime": tp[2],
-                "lang": tp[0],
-                "size": sz
-            })
-            pthRel = pthF.relative_to(dirContext)
-            print(f"\t  {tp[0]:10} {str(pthRel):26} {sz/1024:5.1f} kB")
+        for tp in uploadAsMarkdown:
+            mdConverter = MarkItDown()
+            matchedFiles = list( dirContext.rglob(tp[1]) )
+            for pthF in matchedFiles:
+                res   = mdConverter.convert(str(pthF))
+                mdCnt = res.text_content
+                sz    = len(mdCnt.encode("utf-8"))
+                dynFileSize += sz
+                filesToProcess.append({
+                    "category": "code",
+                    "path": pthF,
+                    "lang": "Markdown",
+                    "size": sz,
+                    "content": mdCnt
+                })
+                pthRel = pthF.relative_to(dirChat)
+                print(f"\t  {tp[0]:10} {str(pthRel):26} {sz/1024:5.1f} kB (markitdown)")
+
+        uploadAsBinary = [
+            [ "PDF"                  , "*.pdf"    , "application/pdf"                                                             ],
+        ]
+        for tp in uploadAsBinary:
+            matchedFiles = list( dirContext.rglob(tp[1]) )
+            for pthF in matchedFiles:
+                sz = pthF.stat().st_size
+                dynFileSize += sz
+                filesToProcess.append({
+                    "category": "context",
+                    "path": pthF,
+                    "mime": tp[2],
+                    "lang": tp[0],
+                    "size": sz
+                })
+                pthRel = pthF.relative_to(dirContext)
+                print(f"\t  {tp[0]:10} {str(pthRel):26} {sz/1024:5.1f} kB")
+
+           
       except Exception as exc:
         stackTrace(exc)
-        print("[chat_completion] failed to additional markdown in dir context")
+        print("[chat_completion] failed to collect binary files in dir context")
 
-
-
-      # collecting image files
+      # collecting image files recursively
       try:
-        matchedImgs = list( dirChat.iterdir() )
-        for idx1, pthImg in enumerate(matchedImgs):
+        for idx1, pthImg in enumerate( dirChat.rglob("*") ):
+          if "extracted_images" in str(pthImg):
+            continue
           if pthImg.is_file() and pthImg.suffix.lower() in [".png", ".jpg", ".jpeg"]:
             sz = pthImg.stat().st_size
             dynFileSize += sz
@@ -521,7 +567,8 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
                 "mime": mimeType,
                 "size": sz
             })
-            print(f"\t  {mimeType:12} {pthImg.name:24} {sz/1024:5.1f} kB")
+            pthImgRel = pthImg.relative_to(dirChat)
+            print(f"\t  {mimeType:12} {str(pthImgRel):24} {sz/1024:5.1f} kB")
       except Exception as exc:
         stackTrace(exc)
         print("[chat_completion] failed to collect image files")
@@ -544,17 +591,20 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
 
 
           if cat == "code":
-            fileCnt = pthF.read_text(encoding="utf-8")
+            if "content" in fObj:
+              fileCnt = fObj["content"]
+            else:
+              fileCnt = pthF.read_text(encoding="utf-8")
             pthRel  = pthF.relative_to(dirChat)
             prts.append(
               types.Part.from_text(
-                  text=f"File {pthRel}:\n```{lg} \n{fileCnt}\n```\n"
+                  text=f"File `{pthRel}`:\n```{lg} \n{fileCnt}\n```\n"
               )
             )
             # print(f"\t{lg:10} {str(pthRel):20} ({sz:8} bytes)")
 
           elif cat == "context":
-            pthRel = pthF.relative_to(dirContext)
+            pthRel = pthF.relative_to(dirChat)
             bts    = pthF.read_bytes()
             prts.append(
                 types.Part.from_bytes(
