@@ -416,7 +416,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
     #   making sure the LLM evaluates the current file state against the new question
     if idx == lastIdx:
 
-      print("\tadding contents of code, context, images to recent message ...")
+      print("\tadding  ? files context, code, images to recent message ...")
 
 
       # Reference uploaded python or images by natural language  "In the first image...",
@@ -527,6 +527,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
                 })
                 pthRel = pthF.relative_to(dirChat)
                 print(f"\t  {tp[0]:10} {str(pthRel):26} {sz/1024:5.1f} kB (markitdown)")
+
 
         uploadAsBinary = [
             [ "PDF"                  , "*.pdf"    , "application/pdf"                                                             ],
