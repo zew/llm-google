@@ -457,6 +457,8 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
            [ "Markdown"   , "*.md"   ],
            [ "Text"       , "*.txt"  ],
 
+           [ "bash"       , "*.sh"   ],
+
            [ "CSV"        , "*.csv"  ],
            [ "TSV"        , "*.tsv"  ],
            [ "Json"       , "*.json" ],
@@ -495,7 +497,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
                 "lang": tp[0],
                 "size": sz
             })
-            pthRel = pthF.relative_to(dirChat)
+            pthRel = pthF.relative_to(dirContext)
             print(f"\t  {tp[0]:10} {str(pthRel):26} {sz/1024:5.1f} kB")
       except Exception as exc:
         stackTrace(exc)
@@ -525,7 +527,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
                     "size": sz,
                     "content": mdCnt
                 })
-                pthRel = pthF.relative_to(dirChat)
+                pthRel = pthF.relative_to(dirContext)
                 print(f"\t  {tp[0]:10} {str(pthRel):26} {sz/1024:5.1f} kB (markitdown)")
 
 
