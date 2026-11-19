@@ -2,6 +2,7 @@
 import sys
 import argparse
 import re
+import time
 
 from   pathlib  import Path
 
@@ -77,6 +78,10 @@ if isSummarize:
     sys.exit(0)
 
 
+# measuring startup file scan
+tStart = time.perf_counter()
+
+
 inpPth, fSeq, nextReq, nextRsp = recentMdFiles(ccNum)
 if inpPth is None:
     sys.exit(-1)
@@ -128,9 +133,15 @@ if isNew:
   except Exception as exc:
     stackTrace(exc)
     print(f"failed to create new request directory and file")
+    sys.exit(-1)
+
+  # exiting immediately after initializing new chat folder
+  sys.exit(0)
 
 
+tGen = time.perf_counter()
 rspLast = genCC(inpPth, fSeq, nextReq, nextRsp, configSet, isFullCtx, isGrounding)
+print(f"[timing] genCC total: {time.perf_counter() - tGen:.2f}s (wall: {time.perf_counter() - tStart:.2f}s)")
 
 
 

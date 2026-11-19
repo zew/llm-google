@@ -4,6 +4,7 @@ import json
 import sys
 import re
 import struct
+import time
 
 from   markitdown import MarkItDown
 from   google import genai
@@ -130,6 +131,21 @@ def billing(usg, mdl, cntInpImgs=0, outImgDims=None):
             [ "thoughts_token_count",    20.00, "thinking"        ],
             [ "candidates_token_count",  20.00, "response / output" ],
         ],
+        "gemini-4-carbon": [
+            [ "prompt_token_count",       4.00, "prompt / input"  ],
+            [ "thoughts_token_count",    20.00, "thinking"        ],
+            [ "candidates_token_count",  20.00, "response / output" ],
+        ],
+        "gemini-4-neon": [
+            [ "prompt_token_count",       3.00, "prompt / input"  ],
+            [ "thoughts_token_count",    15.00, "thinking"        ],
+            [ "candidates_token_count",  15.00, "response / output" ],
+        ],
+        "gemini-4-hydrogen": [
+            [ "prompt_token_count",       1.50, "prompt / input"  ],
+            [ "thoughts_token_count",     7.50, "thinking"        ],
+            [ "candidates_token_count",   7.50, "response / output" ],
+        ],
 
         # billing output images via api token representation 
         #       2000 tokens for    4k img 
@@ -230,6 +246,9 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
 
   """
 
+  # tracking elapsed time across pipeline stages
+  t0 = time.perf_counter()
+
   # defaults
   isNanoBanana = False
   mdl       = "gemini-3.1-pro-preview"
@@ -272,6 +291,8 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
   myTopP        = cfg.get("top_p", myTopP)
   myTopK        = cfg.get("top_k", myTopK)
   rspFormat     = cfg.get("response_format", rspFormat)
+#   thinkingLvl   = cfg.get("thinking_level", "HIGH")
+  thinkingLvl   = cfg.get("thinking_level", "MEDIUM")
 
   # strictly enforcing "grounding" key to match CLI argument and eliminate legacy fallbacks
   useGrounding   = cfg.get("grounding",        False)
@@ -293,6 +314,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
   print(f"\t  useGrounding       {useGrounding}")
   print(f"\t  useUrlContext      {useUrlContext}")
   print(f"\t  isFullCtx          {isFullCtx}")
+  print(f"\t  thinkingLvl        {thinkingLvl}")
 
 
   # system prompt
@@ -666,12 +688,13 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
 
 
 
+  tCli = time.perf_counter()
   print("\tcreating client...", end=" ")
   client = genai.Client(
       vertexai=True,
       api_key=os.environ.get("GOOGLE_CLOUD_API_KEY"),
   )
-  print("done")
+  print(f"done ({time.perf_counter() - tCli:.2f}s)")
 
 
   tools = None  # cannot be []
@@ -784,7 +807,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
     tools = tools,
 
     thinking_config=types.ThinkingConfig(
-      thinking_level="HIGH",
+      thinking_level=thinkingLvl,
     ),
 
     # preventing model from cutting answers short
@@ -842,6 +865,12 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
     latest_message_parts = cnts[-1].parts
 
 
+    # logging ttft and generation latency
+    tApi     = time.perf_counter()
+    gotChunk = False
+    gotOut   = False
+    print(f"\t[timing] sending stream request to {mdl} (prep {tApi - t0:.2f}s)...")
+
     chat = client.chats.create(
         model=mdl,
         config=cfg,
@@ -852,6 +881,11 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
 
     # latest message - stream through chat session
     for chunk in chat.send_message_stream(latest_message_parts):
+
+      if not gotChunk:
+          gotChunk = True
+          # logging first stream packet arrival
+          print(f"\t[timing] first stream chunk: {time.perf_counter() - tApi:.2f}s")
 
       if hasattr(chunk, "usage_metadata") and chunk.usage_metadata:
           usg = chunk.usage_metadata
@@ -866,6 +900,10 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
 
           # extracting text directly from the part avoids the SDK warning triggered by chunk.text
           if   hasattr(part, "text") and part.text:
+              if not gotOut:
+                  gotOut = True
+                  # logging first visible output token
+                  print(f"\t[timing] first output token (ttft): {time.perf_counter() - tApi:.2f}s")
               # flag unexpected text responses during image generation tasks
               if isNanoBanana:
                   print(f"\n[ERROR] API returned text instead of image: {part.text}")
@@ -933,6 +971,8 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
               if hasattr(gChunk, "web") and gChunk.web and hasattr(gChunk.web, "uri"):
                 rsp += f"\t{idx1}: {gChunk.web.uri}\n"
 
+
+    print(f"\n\t[timing] stream finished: {time.perf_counter() - tApi:.2f}s (total genCC: {time.perf_counter() - t0:.2f}s)")
 
     # token & caching breakdown AFTER the loop finishes
     billing(usg, mdl, cntInpImgs, outImgDims)
