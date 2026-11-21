@@ -251,8 +251,8 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
 
   # defaults
   isNanoBanana = False
-  mdl       = "gemini-3.1-pro-preview"
-  #  gemini-3.1-pro-preview   0.0  -  2.0
+  mdl       = "gemini-4-neon"
+  #  gemini-4-neon   0.0  -  2.0
   #  coding:           0.0 - 0.1
   #  creative work -   >0.7+
   modelTemp    = 0.05
@@ -265,6 +265,21 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
       configSet = (dirChat / "set.cfg").read_text(encoding="utf-8")
   else:
       (dirChat / "set.cfg").write_text(configSet, encoding="utf-8")
+
+
+
+  # loading shared defaults before applying profile overrides
+  defaults = Path("configs") / "_default.json"
+  if not defaults.exists():
+      print(f"{defaults} does not exist.")
+      sys.exit(-1)
+  try:
+      with defaults.open("r", encoding="utf-8") as fileHandle:
+          cfg = json.load(fileHandle)
+  except Exception as exc:
+      stackTrace(exc)
+      print(f"[chat_completion] failed to load {defaults}")
+      sys.exit(-1)
 
 
   fnCfg = Path(configSet)
@@ -281,8 +296,17 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
       print(f"{pthCfg} does not exist '{fnCfg}'.")
       (dirChat / "set.cfg").unlink()
       sys.exit(-1)
-  with pthCfg.open("r", encoding="utf-8") as fileHandle:
-      cfg = json.load(fileHandle)
+  try:
+      with pthCfg.open("r", encoding="utf-8") as fileHandle:
+          cfgProf = json.load(fileHandle)
+  except Exception as exc:
+      stackTrace(exc)
+      print(f"[chat_completion] failed to load {pthCfg}")
+      sys.exit(-1)
+
+  # merging profile settings over shared defaults
+  # dict.update()
+  cfg.update(cfgProf)
 
 
   isNanoBanana  = cfg.get("is_nano_banana", isNanoBanana)
@@ -884,8 +908,8 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
 
       if not gotChunk:
           gotChunk = True
-          # logging first stream packet arrival
-          print(f"\t[timing] first stream chunk: {time.perf_counter() - tApi:.2f}s")
+          # same as first output token
+          # print(f"\t[timing] first stream chunk: {time.perf_counter() - tApi:.2f}s")
 
       if hasattr(chunk, "usage_metadata") and chunk.usage_metadata:
           usg = chunk.usage_metadata
