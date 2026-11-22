@@ -1,0 +1,12 @@
+{
+    "model":            "gemini-4-neon",
+    "thinking_level":   "MEDIUM",
+    "temperature":      0.05,
+    "top_p":            0.95,
+    "top_k":            1,
+    "response_format":  "text/plain",
+    "grounding":        false,
+    "use_url_context":  false,
+    "use_full_context": false,
+    "is_nano_banana":   false
+}

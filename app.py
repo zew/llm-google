@@ -9,7 +9,7 @@ from   pathlib  import Path
 
 
 from   lib.util                 import stackTrace
-from   lib.filesystem           import recentMdFiles, createNewReq, buildSlugExt
+from   lib.filesystem           import recentMdFiles, createNewReq, initWorkspace, dirCurrent, dirCloud, dirCloudUnpacked
 from   lib.nanobanana           import genChatCompletionNanoBanana
 from   lib.chat_completion      import genCC
 
@@ -39,27 +39,29 @@ googleBucket2 = args.cloud_process
 googleBucketUnpack = args.unpack
 
 
+# ensuring workspace and seeded configs exist before running commands
+initWorkspace()
 
 
 if googleBucket1:
     from lib.download_cloud import downloadChatFromCloud, processDownloaded
     downloadChatFromCloud(googleBucket1)
-    outDir = Path("chat-compl-cloud") / googleBucket1
+    outDir = dirCloud / googleBucket1
     processDownloaded(outDir)
     sys.exit(0)
 
 
 if googleBucket2:
     from lib.download_cloud import processDownloaded
-    outDir = Path("chat-compl-cloud") / googleBucket2
+    outDir = dirCloud / googleBucket2
     processDownloaded(outDir)
     sys.exit(0)
 
 
 if googleBucketUnpack:
     from lib.download_cloud import unpackChats
-    inDir  = Path("chat-compl-cloud")
-    outDir = Path("chat-compl-cloud-unpacked") # cannot be a subdir
+    inDir  = dirCloud
+    outDir = dirCloudUnpacked # cannot be a subdir
     unpackChats(inDir, outDir)
     sys.exit(0)
 
@@ -81,10 +83,16 @@ if isSummarize:
 # measuring startup file scan
 tStart = time.perf_counter()
 
+inpDir = dirCurrent
 
-inpPth, fSeq, nextReq, nextRsp = recentMdFiles(ccNum)
+inpPth, fSeq, nextReq, nextRsp = recentMdFiles(inpDir, ccNum)
 if inpPth is None:
-    sys.exit(-1)
+    if isNew:
+        # seeding virtual 00 prefix so first --new creates 01
+        inpPth = inpDir / "00"
+    else:
+        print("run with --new to initialize first chat directory")
+        sys.exit(-1)
 
 
 

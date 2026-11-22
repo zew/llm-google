@@ -11,6 +11,41 @@ from   collections import Counter
 
 from   lib.util       import stackTrace
 
+# relative data paths for workspace separation
+dirSeed          = Path("configs-seed")
+dirData          = Path("../llm-chats")
+dirCurrent       = dirData / "current"
+dirArchive       = dirData / "archive"
+dirConfigs       = dirData / "configs"
+dirCloud         = dirData / "cloud"
+dirCloudUnpacked = dirData / "cloud-unpacked"
+
+
+def initWorkspace():
+    # creating current chat directory if missing
+    if not dirCurrent.exists():
+        try:
+            dirCurrent.mkdir(parents=True, exist_ok=True)
+            print(f"[filesystem] created {dirCurrent}")
+        except Exception as exc:
+            stackTrace(exc)
+            print(f"[filesystem] failed to create {dirCurrent}")
+            sys.exit(-1)
+
+    # creating and seeding configs directory if missing
+    if not dirConfigs.exists():
+        try:
+            if dirSeed.exists():
+                shutil.copytree(dirSeed, dirConfigs)
+                print(f"[filesystem] created and seeded {dirConfigs} from {dirSeed}")
+            else:
+                dirConfigs.mkdir(parents=True, exist_ok=True)
+                print(f"[filesystem] seed dir {dirSeed} missing, created empty {dirConfigs}")
+        except Exception as exc:
+            stackTrace(exc)
+            print(f"[filesystem] failed to seed {dirConfigs}")
+            sys.exit(-1)
+
 
 
 def openInVsCode(pth):
@@ -56,9 +91,8 @@ def createNewReq(inpPth, nextReqName):
         sys.exit(-1)
 
 
-def recentMdFiles(ccNum=None):
-
-    inpDir = Path("chat-completions")
+def recentMdFiles(inpDir, ccNum=None):
+    
     maxNum = -1
     pthHighestDir = None
 

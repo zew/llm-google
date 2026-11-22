@@ -4,12 +4,13 @@ import re
 from   pathlib import Path
 
 from   lib.util import stackTrace
+from   lib.filesystem import dirCurrent, dirArchive
 
 chatsRetainInRoot = 2
 
 def classify():
-    inpDir = Path("chat-completions")
-    archiveDir = Path("chat-compl-archive")
+    inpDir = dirCurrent
+    archiveDir = dirArchive
 
     if inpDir.exists():
         chatDirs = []

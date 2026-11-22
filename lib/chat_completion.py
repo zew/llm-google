@@ -12,7 +12,7 @@ from   google.genai import types
 
 
 from   lib.util             import stackTrace
-from   lib.filesystem       import createNewReq, openInVsCode
+from   lib.filesystem       import createNewReq, openInVsCode, dirConfigs, dirArchive
 
 
 import httpx
@@ -269,7 +269,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
 
 
   # loading shared defaults before applying profile overrides
-  defaults = Path("configs") / "_default.json"
+  defaults = dirConfigs / "_default.json"
   if not defaults.exists():
       print(f"{defaults} does not exist.")
       sys.exit(-1)
@@ -290,7 +290,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
 
 
   fnJson = fnCfg.with_suffix(".json")
-  pthCfg = Path( Path("configs") / fnJson)
+  pthCfg = dirConfigs / fnJson
 
   if not pthCfg.exists():
       print(f"{pthCfg} does not exist '{fnCfg}'.")
@@ -343,7 +343,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
 
   # system prompt
   fnSysPrompt  = fnCfg.with_suffix(".md")
-  pthSysPrompt = Path("configs") / fnSysPrompt
+  pthSysPrompt = dirConfigs / fnSysPrompt
   if not pthSysPrompt.exists():
       print(f"system prompt file {pthSysPrompt} does not exist.")
       sys.exit(-1)
@@ -364,7 +364,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
   arcChats = []
   if isFullCtx:
       try:
-          arcDir = Path("chat-compl-archive") / configSet
+          arcDir = dirArchive / configSet
           if arcDir.exists():
               for idx1, childDir in enumerate(arcDir.iterdir()):
                   # skipping direct children files (summaries), only processing directories

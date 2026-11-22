@@ -11,6 +11,7 @@ from   google.cloud import storage
 from   google.api_core.exceptions import NotFound
 
 from   lib.util import stackTrace
+from   lib.filesystem import dirCloud
 
 def downloadChatFromCloud(bucketName):
     # defining path to service account key file
@@ -35,7 +36,7 @@ def downloadChatFromCloud(bucketName):
 
         # appending bucketName to outDir to isolate regional data
         # preventing filename collisions between us-central1 and europe-west3
-        outDir = Path("chat-compl-archive-2") / bucketName
+        outDir = dirCloud / bucketName
         outDir.mkdir(parents=True, exist_ok=True)
 
         print(f"[download_cloud] found {len(blobList)} files in {bucketName}. Downloading...")

@@ -8,11 +8,12 @@ from   google.genai import types
 import textwrap
 
 from   lib.util import stackTrace
+from   lib.filesystem import dirCurrent
 
 
 def createSummaries():
 
-    inpDir = Path("chat-completions")
+    inpDir = dirCurrent
     if not inpDir.exists():
         return
 
