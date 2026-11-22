@@ -1,8 +1,10 @@
-# File: app.py
+import time
+tImports = time.perf_counter()
+
+
 import sys
 import argparse
 import re
-import time
 
 from   pathlib  import Path
 
@@ -12,6 +14,9 @@ from   lib.util                 import stackTrace
 from   lib.filesystem           import recentMdFiles, createNewReq, initWorkspace, dirCurrent, dirCloud, dirCloudUnpacked
 from   lib.nanobanana           import genChatCompletionNanoBanana
 from   lib.chat_completion      import genCC
+
+
+print(f"imports1 {time.perf_counter() - tImports:.1f}s")
 
 
 parser = argparse.ArgumentParser()
@@ -100,9 +105,11 @@ print(f"inp path {inpPth}")
 cntTotal = len(fSeq)
 for idx1, sq in enumerate(fSeq):
   if idx1 < 2 or idx1 >= cntTotal - 2:
-      print(f"\t {sq}")
+    pass
+    # print(f"\t {sq}")
   elif idx1 == 2:
-     print(f"\t ...")
+    pass
+    # print(f"\t ...")
 print(f"\t  next req name {nextReq} - next resp name is {nextRsp}")
 
 

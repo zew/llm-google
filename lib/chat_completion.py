@@ -1,10 +1,12 @@
+import time
+tImports = time.perf_counter()
+
 import os
 from   pathlib  import Path
 import json
 import sys
 import re
 import struct
-import time
 
 from   markitdown import MarkItDown
 from   google import genai
@@ -17,6 +19,9 @@ from   lib.filesystem       import createNewReq, openInVsCode, dirConfigs, dirAr
 
 import httpx
 from google.genai import errors
+
+
+print(f"imports2 {time.perf_counter() - tImports:.1f}s")
 
 
 def breakoutBlocks(txt):
@@ -332,9 +337,9 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
   print(f"\t  is_nano_banana     {isNanoBanana}")
   print(f"\t  model              {mdl}")
   print(f"\t  model temperature  {modelTemp}")
-  print(f"\t    top_p  {myTopP}")
-  print(f"\t    top_k  {myTopK}")
-  print(f"\t  rspFormat          {rspFormat}")
+  #   print(f"\t    top_p  {myTopP}")
+  #   print(f"\t    top_k  {myTopK}")
+  #   print(f"\t  rspFormat          {rspFormat}")
   print(f"\t  useGrounding       {useGrounding}")
   print(f"\t  useUrlContext      {useUrlContext}")
   print(f"\t  isFullCtx          {isFullCtx}")
@@ -350,13 +355,17 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
   cntSysPrompt = pthSysPrompt.read_text(encoding="utf-8")
   dbg = cntSysPrompt.replace('\n', ' ',-1)
   dbg = re.sub(r'\s+', ' ', dbg)  # condense spaces
-  dbg1 = dbg[   : 80]
-  dbg2 = dbg[ 80:160]
-  dbg3 = dbg[160:240]
+  dbg1 = dbg[    :120]
+  dbg2 = dbg[ 120:240]
+  dbg3 = dbg[ 240:360]
 
-  print(f"\tsystem prompt: {dbg1}")
-  print(f"\t               {dbg2}")
-  print(f"\t               {dbg3}")
+#   print(f"\tcfg name           {str(fnCfg).upper()}")
+#   print(f"\tcfg name           {str(configSet).upper()}")
+
+
+  print(f"\t{str(fnCfg).lower()+".md":8} {dbg1}")
+  print(f"\t         {dbg2}")
+  print(f"\t         {dbg3}")
 
 
   arcCtx = ""
@@ -414,7 +423,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
   #    ]
   cnts = []
   cntsSize = len(cntSysPrompt)
-  print(f"\tsystem prompt                           {cntsSize/1024:5.1f} kB")
+  print(f"\t{str(fnCfg).lower()+".md":8} size                           {cntsSize/1024:5.1f} kB")
 
 
   # LAST message gets files attached - important for uploading changed code
