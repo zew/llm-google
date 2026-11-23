@@ -169,7 +169,12 @@ Grounding can be overriden (activated) on per request using command line paramet
 
 ## git clean up
 
+remove a directory from all git commits
+
+```bash
 python -m git_filter_repo --analyze
 
 python -m git_filter_repo --invert-paths --path chat-compl-archive-2
 python -m git_filter_repo --invert-paths --path chat-compl-archive-2-unpacked
+python -m git_filter_repo --invert-paths --path inputs
+```
