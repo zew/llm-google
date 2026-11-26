@@ -205,12 +205,18 @@ python app.py --classify
 ## Setup
 
 Assuming you already have Python >= 3.13.xx
-
 Assuming `uv` - you can also use `pip`, `anaconda` or whatever
 
-```bash
-uv pip install --system -U google_genai markitdown google-cloud-storage
 
+```bash
+uv python install 3.14 --default
+uv python update-shell
+```
+
+
+```bash
+uv pip install --system                         -U google_genai markitdown google-cloud-storage httpx
+uv pip install --system --break-system-packages -U google_genai markitdown google-cloud-storage httpx
 
 #  GOOGLE_CLOUD_API_KEY env var is used for Vertex AI API calls
 #  gcloud ADC login:
