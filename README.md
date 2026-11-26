@@ -1,4 +1,4 @@
-# LLM tool
+# Chat completion for google LLMs
 
 * Command line tool 
 
@@ -116,7 +116,7 @@ Each chat directory stores its active profile name in `set.cfg`. Grounding and f
 
 # Features
 
-* `Almost` vendor independent - Google LLM python API
+* Not vendor independent - Google LLM python API
 
 * Daily cost control: https://console.cloud.google.com/billing/[your gloud id]?project=[your project]
 
