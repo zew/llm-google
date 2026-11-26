@@ -85,30 +85,31 @@
 
 ## File uploads
 
-Files are attached to the latest message only. Total upload size is limited to **500 kB** (exits if exceeded). Stray non-chat files placed directly in `chat dir` instead of `./context` cause an error.
+Files are attached to the latest message only. Total upload size is limited to **500 kB** (exits if exceeded). 
 
-* Text and code files (`md`, `txt`, `sh`, `csv`, `tsv`, `json`, `yaml`, `xml`, `lss`, `html`, `js`, `css`, `py`, `go`, `mod`, `sum`)
-    * All files in `./context` and its subtree
-    * Skipping `extracted_blocks_*` and `extracted_images`
-
-* Office documents (`docx`, `pptx`, `xlsx`)
-    * All files in `./context` and its subtree
-    * Automatically converted to Markdown via `markitdown`
-
-* PDF (`pdf`)
-    * All files in `./context` and its subtree (uploaded as binary)
+* All files in `./context` and its subtree.  
+  Skipping `extracted_blocks_*` and `extracted_images`
+    * Text files `md`, `txt` 
+    * Data and config files `csv`, `tsv`, `json`, `yaml`, `xml`, `lss`, `mod`,`sum`
+    * HTML stuff  `html`, `css`, 
+    * Code file   `js`, `sh`, `py`, `go`, 
+    * Office documents (`docx`, `pptx`, `xlsx`)
+        * Automatically converted to Markdown via `markitdown`
+    * PDF (`pdf`)
+        * All files in `./context` and its subtree (uploaded as binary)
 
 * Images (`jpg`, `jpeg`, `png`)
     * All files in `chat dir` and its subtree
     * Skipping `extracted_images`
 
-Fenced code blocks in responses are automatically extracted into `./extracted_blocks_<rsp-stem>/`. Generated images are saved into `./extracted_images/`.
+Fenced code blocks in responses are automatically extracted into `./extracted_blocks_<rsp-stem>/`.  
+Generated images are saved into `./extracted_images/`.
 
 
 
 ## Workspace layout
 
-Data directories live outside the git repository in `../llm-chats/` and are initialized automatically on first run (seeding configs from `./configs-seed/`):
+Data directories live _outside_ _this_ git repository in `../llm-chats/` and are initialized automatically on first run (seeding configs from `./configs-seed/`):
 
 ```text
 ../llm-chats/
@@ -128,22 +129,23 @@ Global defaults are defined in `../llm-chats/configs/_default.json` (seeded from
     "model":            "gemini-4-neon",
     "thinking_level":   "MEDIUM",
     "temperature":      0.05,
-    "top_p":            0.95,
-    "top_k":            1,
     "response_format":  "text/plain",
     "grounding":        false,
     "use_url_context":  false,
     "use_full_context": false,
-    "is_nano_banana":   false
+    "is_nano_banana":   false,
+    "top_p":            0.95,
+    "top_k":            1
 }
 ```
 
+Note 1: `is_nano_banana` is for image creation tasks.
+
+Note 2: top_p and top_k seem to be obsolete.
+
 Each chat directory stores its active profile name in `set.cfg`.  
 
-Grounding and full-context can be activated per request via command line parameters. See below.
-
-
-
+Grounding and full-context can also be activated per request via command line parameters. See below.
 
 
 
