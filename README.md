@@ -83,6 +83,13 @@
 
 
 
+## Image creation
+
+Text to image creating - using Google's `nano banana` family of models.
+
+See example config for details.
+
+
 ## File uploads
 
 Files are attached to the latest message only. Total upload size is limited to **500 kB** (exits if exceeded). 

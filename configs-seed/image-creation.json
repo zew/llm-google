@@ -1,0 +1,9 @@
+{
+    "is_nano_banana":   true,
+    "model-smaller-cheaper":     "gemini-nano-banana-2.1",
+    "model":           "gemini-3-pro-image",
+    "temperature":      0.512,
+    "top_p":            0.9,
+    "top_k":            1,
+    "grounding":        true
+}
