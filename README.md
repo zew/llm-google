@@ -1,4 +1,4 @@
-# Chat completion for google LLMs
+# Chat completion for Google LLMs
 
 * Fast, cheap and capable Google Gemini LLMs
 
@@ -28,7 +28,7 @@
 * Raw access
     * No legal filters
     * No parental controls
-    * No lectures on "consult your doctor before breathing..." 
+    * No lecturing "consult your doctor before breathing..." 
 
 * Dedicated system prompts per research area  
     * Grow and fine-tune as you progress
@@ -39,7 +39,7 @@
     * Images anywhere in the chat folder tree
     * Powerpoint and Excel are pre-converted
 
-* Optionally: Upload entire directories of previous conversations
+* Upload entire directories of previous conversations
     (for wide ranging inquiries)
 
 * Everything on _your_ hard disk, everything in _text_ files or images
@@ -95,21 +95,19 @@ Files are attached to the latest message only. Total upload size is limited to *
     * Code file   `js`, `sh`, `py`, `go`, 
     * Office documents (`docx`, `pptx`, `xlsx`)
         * Automatically converted to Markdown via `markitdown`
-    * PDF (`pdf`)
-        * All files in `./context` and its subtree (uploaded as binary)
+    * PDF (`pdf`) - uploaded as binary
 
 * Images (`jpg`, `jpeg`, `png`)
-    * All files in `chat dir` and its subtree
-    * Skipping `extracted_images`
+    * All files in `chat dir` and subtree
 
-Fenced code blocks in responses are automatically extracted into `./extracted_blocks_<rsp-stem>/`.  
+Code blocks in responses are automatically extracted into `./extracted_blocks_<rsp-stem>/`.  
 Generated images are saved into `./extracted_images/`.
 
 
 
 ## Workspace layout
 
-Data directories live _outside_ _this_ git repository in `../llm-chats/` and are initialized automatically on first run (seeding configs from `./configs-seed/`):
+Data directories live _outside_ _this_ git repository in `../llm-chats/` and are initialized automatically on first run (from `./configs-seed/`):
 
 ```text
 ../llm-chats/

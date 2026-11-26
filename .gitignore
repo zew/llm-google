@@ -4,7 +4,7 @@ tmp*
 app.exe
 **/__pycache__
 
-scripts/heads-*
+scripts/**
 **/extracted_blocks*/**
 
 chat-compl-cloud/**
