@@ -24,65 +24,6 @@ from google.genai import errors
 print(f"imports2 {time.perf_counter() - tImports:.1f}s")
 
 
-def breakoutBlocksOld(txt):
-
-    blocks = {}
-
-    bl = []
-    curLg        = None
-    insideBlock  = False
-    curFn        = None
-
-
-    # regex to extract the filename specified in the markdown code block header
-    fileNamePattern = re.compile(r"File\s+`([^`]+)`:")
-
-    lines = txt.splitlines()
-    for idx1, ln in enumerate(lines):
-
-        strippedLine = ln.strip()
-
-        # detect filename line
-        match = fileNamePattern.match(strippedLine)
-        if match:
-            curFn = match.group(1)
-            continue
-
-        # detect start or end of code block
-        if strippedLine.startswith("```"):
-            fence = strippedLine[3:].strip()
-
-            # opening block
-            if not insideBlock:
-                insideBlock = True
-                curLg = fence
-                if curLg == "":
-                    curLg = "plain"
-                curLg = curLg.lower()
-                bl = []
-
-            else:
-                # closing block
-                insideBlock = False
-
-                if curLg not in blocks:
-                    blocks[curLg] = []
-
-                blocks[curLg].append({
-                    "content": "\n".join(bl),
-                    "filename": curFn
-                })
-
-                curLg = None
-                bl = []
-
-            continue
-
-        if insideBlock:
-            bl.append(ln)
-
-    return blocks
-
 
 
 FILE_NAME_PATTERN  = re.compile(r"File\s+`([^`]+)`:")
