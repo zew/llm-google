@@ -216,7 +216,8 @@ uv python update-shell
 
 ```bash
 uv pip install --system                         -U google_genai markitdown google-cloud-storage httpx
-uv pip install --system --break-system-packages -U google_genai markitdown google-cloud-storage httpx
+uv pip install --system --break-system-packages -U google_genai markitdown google-cloud-storage httpx 
+uv pip install --system --break-system-packages -U pymupdf pillow
 
 #  GOOGLE_CLOUD_API_KEY env var is used for Vertex AI API calls
 #  gcloud ADC login:
