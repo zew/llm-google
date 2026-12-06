@@ -24,7 +24,7 @@ from google.genai import errors
 print(f"imports2 {time.perf_counter() - tImports:.1f}s")
 
 
-def breakoutBlocks(txt):
+def breakoutBlocksOld(txt):
 
     blocks = {}
 
@@ -84,10 +84,103 @@ def breakoutBlocks(txt):
     return blocks
 
 
+
+FILE_NAME_PATTERN  = re.compile(r"File\s+`([^`]+)`:")
+FENCE_OPEN_PATTERN = re.compile(r"^(`{3,})(.*)$")
+
+def breakoutBlocks(txt, minLinesToStrip=12, stripNamedFilesAlways=True):
+
+    blocks = {}
+    cleanedLines = []
+
+    bl = []
+    curLg = None
+    curFn = None
+    insideBlock = False
+    fenceLen = 0
+    openLine = ""
+
+    for ln in txt.splitlines():
+        strippedLine = ln.strip()
+
+        if not insideBlock:
+            # Dateinamen-Zeile nur außerhalb von Codeblöcken erkennen
+            match = FILE_NAME_PATTERN.match(strippedLine)
+            if match:
+                curFn = match.group(1)
+                cleanedLines.append(ln)
+                continue
+
+            # opening fence (3 backticks or more)
+            fenceMatch = FENCE_OPEN_PATTERN.match(strippedLine)
+            if fenceMatch:
+                insideBlock = True
+                fenceLen = len(fenceMatch.group(1))
+                curLg = fenceMatch.group(2).strip().lower() or "plain"
+                openLine = ln
+                bl = []
+                continue
+
+            # if regular text between "File `...`:" and block => curFn reset
+            if strippedLine:
+                curFn = None
+
+            cleanedLines.append(ln)
+
+        else:
+            # closing fence - at least as long as opening 
+            isClosingFence = (
+                len(strippedLine) >= fenceLen
+                and set(strippedLine) == {"`"}
+            )
+
+            if isClosingFence:
+                insideBlock = False
+                content = "\n".join(bl)
+
+                blocks.setdefault(curLg, []).append({
+                    "content": content,
+                    "filename": curFn,
+                })
+
+                shouldStrip = (
+                    (stripNamedFilesAlways and curFn is not None)
+                    or len(bl) >= minLinesToStrip
+                )
+
+                if shouldStrip:
+                    fileAttr = f' file="{curFn}"' if curFn else ""
+                    cleanedLines.append(
+                        f'<omitted_code_block{fileAttr} lang="{curLg}" '
+                        f'lines="{len(bl)}" note="removed by harness; see latest context" />'
+                    )
+                else:
+                    cleanedLines.append(openLine)
+                    cleanedLines.extend(bl)
+                    cleanedLines.append(ln)
+
+                # reset curFn after every block
+                curLg = None
+                curFn = None
+                bl = []
+                fenceLen = 0
+                openLine = ""
+            else:
+                bl.append(ln)
+
+    # if answer terminated without closing fence
+    if insideBlock:
+        cleanedLines.append(openLine)
+        cleanedLines.extend(bl)
+
+    return blocks, "\n".join(cleanedLines)
+
+
+
 def embeddedBlocks(pth):
     pth = Path(pth)
     txt = pth.read_text(encoding="utf-8")
-    blocks = breakoutBlocks(txt)
+    blocks, _ = breakoutBlocks(txt)
     return blocks
 
 
@@ -111,6 +204,17 @@ def blocksStore(blocks, outDir):
 
             pth = outDir / fn
             pth.write_text(cnt, encoding="utf-8")
+
+
+def responseCompaction(txt, minLinesToStrip=12, stripNamedFilesAlways=True):
+    _, cleaned = breakoutBlocks(
+        txt,
+        minLinesToStrip=minLinesToStrip,
+        stripNamedFilesAlways=stripNamedFilesAlways,
+    )
+    return cleaned
+
+
 
 
 def getImgDim(bts):
@@ -328,6 +432,9 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
   useUrlContext  = cfg.get("use_url_context",  False)
   useFullContext = cfg.get("use_full_context", False)
 
+  compactResponses = cfg.get("compact_responses", True)
+  compactExceptN = cfg.get("compact_except_n",  1)     # last x responses remain - others are cleansed
+
   # overriding command line switch with config
   if isGrounding:
       useGrounding = True
@@ -429,6 +536,18 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
   # LAST message gets files attached - important for uploading changed code
   lastIdx = len(fileSeq) - 1
   cntInpImgs = 0
+  compactedBytes = 0
+
+
+  if compactExceptN < 1:
+    compactExceptList = set()   
+  else:
+    uneven = []
+    for i in range(len(fileSeq)):
+        if i % 2 == 1:
+            uneven.append(i)
+    compactExceptList = set(uneven[-compactExceptN:])
+     
 
 
   for idx, pthMarkdown in enumerate(fileSeq):
@@ -456,6 +575,12 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
         )
         lenCtx = float(len(arcCtx))
         print(f"\tadding {len(arcChats)} archived chats                {lenCtx/1024:5.1f} kB as context")
+
+
+        if compactResponses   and   rl == "model"   and   (idx not in compactExceptList):
+            org = len(txt)
+            txt = responseCompaction(txt)
+            compactedBytes += org - len(txt)
 
 
     prts.append(
@@ -712,6 +837,8 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
 
     print(f"\tmessages from this chat                 {cntsSize/1024:5.1f} kB")
 
+    if compactedBytes > 0:
+        print(f"\tstripped old code blocks                -{compactedBytes/1024:5.1f} kB saved")
 
     # create next request markdown and open in editor
     if (len(cnts)%2) == 0:
