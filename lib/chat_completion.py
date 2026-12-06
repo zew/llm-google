@@ -24,70 +24,104 @@ from google.genai import errors
 print(f"imports2 {time.perf_counter() - tImports:.1f}s")
 
 
-def breakoutBlocks(txt):
+
+
+FILE_NAME_PATTERN  = re.compile(r"File\s+`([^`]+)`:")
+FENCE_OPEN_PATTERN = re.compile(r"^(`{3,})(.*)$")
+
+def breakoutBlocks(txt, minLinesToStrip=12, stripNamedFilesAlways=True):
 
     blocks = {}
+    cleanedLines = []
 
     bl = []
-    curLg        = None
-    insideBlock  = False
-    curFn        = None
+    curLg = None
+    curFn = None
+    insideBlock = False
+    fenceLen = 0
+    openLine = ""
 
-
-    # regex to extract the filename specified in the markdown code block header
-    fileNamePattern = re.compile(r"File\s+`([^`]+)`:")
-
-    lines = txt.splitlines()
-    for idx1, ln in enumerate(lines):
-
+    for ln in txt.splitlines():
         strippedLine = ln.strip()
 
-        # detect filename line
-        match = fileNamePattern.match(strippedLine)
-        if match:
-            curFn = match.group(1)
-            continue
+        if not insideBlock:
+            # Dateinamen-Zeile nur außerhalb von Codeblöcken erkennen
+            match = FILE_NAME_PATTERN.match(strippedLine)
+            if match:
+                curFn = match.group(1)
+                cleanedLines.append(ln)
+                continue
 
-        # detect start or end of code block
-        if strippedLine.startswith("```"):
-            fence = strippedLine[3:].strip()
-
-            # opening block
-            if not insideBlock:
+            # opening fence (3 backticks or more)
+            fenceMatch = FENCE_OPEN_PATTERN.match(strippedLine)
+            if fenceMatch:
                 insideBlock = True
-                curLg = fence
-                if curLg == "":
-                    curLg = "plain"
-                curLg = curLg.lower()
+                fenceLen = len(fenceMatch.group(1))
+                curLg = fenceMatch.group(2).strip().lower() or "plain"
+                openLine = ln
                 bl = []
+                continue
 
-            else:
-                # closing block
+            # if regular text between "File `...`:" and block => curFn reset
+            if strippedLine:
+                curFn = None
+
+            cleanedLines.append(ln)
+
+        else:
+            # closing fence - at least as long as opening
+            isClosingFence = (
+                len(strippedLine) >= fenceLen
+                and set(strippedLine) == {"`"}
+            )
+
+            if isClosingFence:
                 insideBlock = False
+                content = "\n".join(bl)
 
-                if curLg not in blocks:
-                    blocks[curLg] = []
-
-                blocks[curLg].append({
-                    "content": "\n".join(bl),
-                    "filename": curFn
+                blocks.setdefault(curLg, []).append({
+                    "content": content,
+                    "filename": curFn,
                 })
 
+                shouldStrip = (
+                    (stripNamedFilesAlways and curFn is not None)
+                    or len(bl) >= minLinesToStrip
+                )
+
+                if shouldStrip:
+                    fileAttr = f' file="{curFn}"' if curFn else ""
+                    cleanedLines.append(
+                        f'<omitted_code_block{fileAttr} lang="{curLg}" '
+                        f'lines="{len(bl)}" note="removed by harness; see latest context" />'
+                    )
+                else:
+                    cleanedLines.append(openLine)
+                    cleanedLines.extend(bl)
+                    cleanedLines.append(ln)
+
+                # reset curFn after every block
                 curLg = None
+                curFn = None
                 bl = []
+                fenceLen = 0
+                openLine = ""
+            else:
+                bl.append(ln)
 
-            continue
+    # if answer terminated without closing fence
+    if insideBlock:
+        cleanedLines.append(openLine)
+        cleanedLines.extend(bl)
 
-        if insideBlock:
-            bl.append(ln)
+    return blocks, "\n".join(cleanedLines)
 
-    return blocks
 
 
 def embeddedBlocks(pth):
     pth = Path(pth)
     txt = pth.read_text(encoding="utf-8")
-    blocks = breakoutBlocks(txt)
+    blocks, _ = breakoutBlocks(txt)
     return blocks
 
 
@@ -111,6 +145,17 @@ def blocksStore(blocks, outDir):
 
             pth = outDir / fn
             pth.write_text(cnt, encoding="utf-8")
+
+
+def responseCompaction(txt, minLinesToStrip=12, stripNamedFilesAlways=True):
+    _, cleaned = breakoutBlocks(
+        txt,
+        minLinesToStrip=minLinesToStrip,
+        stripNamedFilesAlways=stripNamedFilesAlways,
+    )
+    return cleaned
+
+
 
 
 def getImgDim(bts):
@@ -152,12 +197,12 @@ def billing(usg, mdl, cntInpImgs=0, outImgDims=None):
             [ "candidates_token_count",   7.50, "response / output" ],
         ],
 
-        # billing output images via api token representation 
-        #       2000 tokens for    4k img 
-        #       1120 tokens for 1k/2k img, 
-        #              at $120/1m 
-        #    = $0.24  per img 
-        #    = $0.134 per img or 
+        # billing output images via api token representation
+        #       2000 tokens for    4k img
+        #       1120 tokens for 1k/2k img,
+        #              at $120/1m
+        #    = $0.24  per img
+        #    = $0.134 per img or
         "gemini-3-pro-image-preview": [
             [ "prompt_token_count",       2.00, "prompt / input"  ],
             [ "thoughts_token_count",    12.00, "thinking"        ],
@@ -328,6 +373,9 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
   useUrlContext  = cfg.get("use_url_context",  False)
   useFullContext = cfg.get("use_full_context", False)
 
+  compactResponses = cfg.get("compact_responses", True)
+  compactExceptN = cfg.get("compact_except_n",  1)     # last x responses remain - others are cleansed
+
   # overriding command line switch with config
   if isGrounding:
       useGrounding = True
@@ -429,6 +477,18 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
   # LAST message gets files attached - important for uploading changed code
   lastIdx = len(fileSeq) - 1
   cntInpImgs = 0
+  compactedBytes = 0
+
+
+  if compactExceptN < 1:
+    compactExceptList = set()
+  else:
+    uneven = []
+    for i in range(len(fileSeq)):
+        if i % 2 == 1:
+            uneven.append(i)
+    compactExceptList = set(uneven[-compactExceptN:])
+
 
 
   for idx, pthMarkdown in enumerate(fileSeq):
@@ -456,6 +516,12 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
         )
         lenCtx = float(len(arcCtx))
         print(f"\tadding {len(arcChats)} archived chats                {lenCtx/1024:5.1f} kB as context")
+
+
+        if compactResponses   and   rl == "model"   and   (idx not in compactExceptList):
+            org = len(txt)
+            txt = responseCompaction(txt)
+            compactedBytes += org - len(txt)
 
 
     prts.append(
@@ -558,7 +624,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
         stackTrace(exc)
         print("[chat_completion] failed to collect coding files")
 
-      # binary documents - PDFs, Microsoft Office 
+      # binary documents - PDFs, Microsoft Office
       try:
         # these are not processed by Google AI
         #   use markitdown switch
@@ -604,7 +670,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
                 pthRel = pthF.relative_to(dirContext)
                 print(f"\t  {tp[0]:10} {str(pthRel):26} {sz/1024:5.1f} kB")
 
-           
+
       except Exception as exc:
         stackTrace(exc)
         print("[chat_completion] failed to collect binary files in dir context")
@@ -712,6 +778,8 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
 
     print(f"\tmessages from this chat                 {cntsSize/1024:5.1f} kB")
 
+    if compactedBytes > 0:
+        print(f"\tstripped old code blocks                -{compactedBytes/1024:5.1f} kB saved")
 
     # create next request markdown and open in editor
     if (len(cnts)%2) == 0:
