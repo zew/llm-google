@@ -518,10 +518,10 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
         print(f"\tadding {len(arcChats)} archived chats                {lenCtx/1024:5.1f} kB as context")
 
 
-        if compactResponses   and   rl == "model"   and   (idx not in compactExceptList):
-            org = len(txt)
-            txt = responseCompaction(txt)
-            compactedBytes += org - len(txt)
+    if idx % 2 == 1  and  compactResponses  and   (idx not in compactExceptList):
+        org = len(txt)
+        txt = responseCompaction(txt)
+        compactedBytes += org - len(txt)
 
 
     prts.append(
@@ -765,12 +765,12 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
 
     # assigning role based on sequence index
     # using "model" instead of "assistant" to comply with Gemini SDK validation rules
-    rl = "user"
+    role = "user"
     if idx % 2 == 1:
-       rl = "model"
+       role = "model"
 
     el =  types.Content(
-      role=rl,
+      role=role,
       parts=prts
     )
 
