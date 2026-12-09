@@ -1,5 +1,8 @@
 {
+    "thinking_level":   "HIGH",
     "temperature": 0.5,
+    "model":            "gemini-4-carbon",
+    "thinking_level":   "HIGH",
     "grounding":  true,
     "use_url_context": true
 }

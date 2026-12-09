@@ -160,11 +160,28 @@ def responseCompaction(txt, minLinesToStrip=12, stripNamedFilesAlways=True):
 
 def getImgDim(bts):
 
+    # detecting svg xml outputs before binary png header check
+    head = bts[:128].lstrip()
+    if head.startswith(b"<svg") or head.startswith(b"<?xml"):
+        return "svg"
+
     # extracting width and height from png ihdr chunk bytes 16..24
     if len(bts) >= 24 and bts[:8] == b"\x89PNG\r\n\x1a\n":
         w, h = struct.unpack(">II", bts[16:24])
         return f"{w}x{h}"
     return "1024x1024"
+
+def extFromMime(mimeType):
+
+    # mapping response mime type to file extension
+    mt = (mimeType or "").lower().strip()
+    if mt == "image/svg+xml":
+        return ".svg"
+    if mt in ["image/jpeg", "image/jpg"]:
+        return ".jpg"
+    if mt == "image/webp":
+        return ".webp"
+    return ".png"
 
 
 def billing(usg, mdl, cntInpImgs=0, outImgDims=None):
@@ -212,13 +229,13 @@ def billing(usg, mdl, cntInpImgs=0, outImgDims=None):
             [ "candidates_token_count", 120.00, "response / output" ],
         ],
         # Deprecated - use nano-banana-2.1 / 3
-        "gemini-3.1-flash-image": [  
+        "gemini-3.1-flash-image": [
             [ "prompt_token_count",       0.50, "prompt / input"    ],
             [ "thoughts_token_count",     3.00, "thinking"          ],
             [ "candidates_token_count",  60.00, "response / output" ],
         ],
         "gemini-nano-banana-2.1": [
-            # replacement for gemini-3.1-flash-image 
+            # replacement for gemini-3.1-flash-image
             [ "prompt_token_count",       1.50, "prompt / input"    ],
             [ "thoughts_token_count",     7.50, "thinking"          ],
             [ "candidates_token_count",  30.00, "response / output" ],
@@ -327,15 +344,12 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
   # tracking elapsed time across pipeline stages
   t0 = time.perf_counter()
 
-  # defaults
   isNanoBanana = False
   mdl       = "gemini-4-neon"
   #  gemini-4-neon   0.0  -  2.0
   #  coding:           0.0 - 0.1
   #  creative work -   >0.7+
   modelTemp    = 0.05
-  myTopP       = 0.95
-  myTopK       = 1
   rspFormat    = "text/plain"  # or None,  application/json
 
 
@@ -390,8 +404,6 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
   isNanoBanana  = cfg.get("is_nano_banana", isNanoBanana)
   mdl           = cfg.get("model", mdl)
   modelTemp     = cfg.get("temperature", modelTemp)
-  myTopP        = cfg.get("top_p", myTopP)
-  myTopK        = cfg.get("top_k", myTopK)
   rspFormat     = cfg.get("response_format", rspFormat)
 #   thinkingLvl   = cfg.get("thinking_level", "HIGH")
   thinkingLvl   = cfg.get("thinking_level", "MEDIUM")
@@ -400,6 +412,15 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
   useGrounding   = cfg.get("grounding",        False)
   useUrlContext  = cfg.get("use_url_context",  False)
   useFullContext = cfg.get("use_full_context", False)
+
+  maxUploadKb    = cfg.get("max_upload_kb",    512)
+
+  # reading nano banana image parameters from config
+  imgSize        = cfg.get("image_size",             "2K")
+  imgAspectRatio = cfg.get("image_aspect_ratio",     None)
+  imgBackground  = cfg.get("image_background",       "AUTO")
+  imgSvgLayering = cfg.get("image_svg_layering",     False)
+  imgOutMime     = cfg.get("image_output_mime_type", "image/png")
 
   compactResponses = cfg.get("compact_responses", True)
   compactExceptN = cfg.get("compact_except_n",  1)     # last x responses remain - others are cleansed
@@ -412,15 +433,20 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
 
   print(f"\t  is_nano_banana     {isNanoBanana}")
   print(f"\t  model              {mdl}")
-  print(f"\t  model temperature  {modelTemp}")
-  #   print(f"\t    top_p  {myTopP}")
-  #   print(f"\t    top_k  {myTopK}")
+  if not isNanoBanana:
+      print(f"\t  model temperature  {modelTemp}")
   #   print(f"\t  rspFormat          {rspFormat}")
   print(f"\t  useGrounding       {useGrounding}")
   print(f"\t  useUrlContext      {useUrlContext}")
   print(f"\t  isFullCtx          {isFullCtx}")
   print(f"\t  thinkingLvl        {thinkingLvl}")
-
+  print(f"\t  maxUploadKb        {maxUploadKb} kB")
+  if isNanoBanana:
+      print(f"\t  image_size         {imgSize}")
+      print(f"\t  image_aspect_ratio {imgAspectRatio}")
+      print(f"\t  image_background   {imgBackground}")
+      print(f"\t  image_svg_layering {imgSvgLayering}")
+      print(f"\t  image_output_mime  {imgOutMime}")
 
   # system prompt
   fnSysPrompt  = fnCfg.with_suffix(".md")
@@ -728,8 +754,9 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
 
 
       print(f"\tadding {len(filesToProcess):2} files context, code, images - {dynFileSize/1024:5.1f} kB" )
-      if dynFileSize > 500 * 1024:
-          print(f"[chat_completion] total filesize {dynFileSize/1024:5.1f} kB exceeds 500 kB limit. Exiting.")
+      # half a megabyte
+      if dynFileSize > maxUploadKb * 1024:
+          print(f"[chat_completion] total filesize {dynFileSize/1024:5.1f} kB exceeds {maxUploadKb} kB limit. Exiting.")
           sys.exit(-1)
 
 
@@ -768,24 +795,13 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
 
           elif cat == "image":
             bts = pthF.read_bytes()
-            if isNanoBanana:
-              prts.append(
-                  {
-                      "inline_data": {
-                          "data": bts,
-                          "mime_type": fObj["mime"],
-                      }
-                  }
-              )
-              # print(f"\timage for nano banana: {pthF.name:20} ({sz:8} bytes)")
-            else:
-              prts.append(
+            prts.append(
                 types.Part.from_bytes(
                     data=bts,
                     mime_type=fObj["mime"],
                 )
-              )
-              # print(f"\timage: {pthF.name:20} ({sz:8} bytes)")
+            )
+            # print(f"\timage: {pthF.name:20} ({sz:8} bytes)")
       except Exception as exc:
         stackTrace(exc)
         print("[chat_completion] failed to append files to parts")
@@ -925,8 +941,6 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
     safety_settings = mySafety,
 
     temperature = modelTemp,
-    top_p = myTopP,
-    top_k = myTopK,
 
     max_output_tokens = 65535,
 
@@ -949,25 +963,48 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
 
 
   if isNanoBanana:
+
+    # enforcing png output when transparent background is requested
+    if imgBackground == "TRANSPARENT" and imgOutMime != "image/png":
+        print("\t[warn] transparent background requires image/png; overriding output_mime_type")
+        imgOutMime = "image/png"
+
+    imgCfgArgs = {
+        "image_size":       imgSize,
+        "output_mime_type": imgOutMime,
+        "background":       imgBackground,
+    }
+
+    # omitting aspect_ratio when unset or when custom WIDTHxHEIGHT is specified
+    if imgAspectRatio and ("x" not in str(imgSize).lower()):
+        imgCfgArgs["aspect_ratio"] = imgAspectRatio
+
+    # enabling layered svg task only when explicitly configured
+    if imgSvgLayering:
+        imgCfgArgs["task"] = "SVG_LAYERING"
+
+    # disabling tools for svg layering because api rejects grounding with SVG_LAYERING
+    nbTools = None if imgSvgLayering else tools
+
     cfg = types.GenerateContentConfig(
 
       system_instruction = cntSysPrompt,
 
       safety_settings = mySafety,
 
-      temperature = modelTemp,
-      top_p = myTopP,
-      top_k = myTopK,
+      # omitting temperature, top_p, top_k because nano banana 3 rejects them with HTTP 400
+      max_output_tokens = 65536,
 
-      max_output_tokens = 32769,                      # 32769 is the MAX
-      # enforcing IMAGE only prevents the model from falling back to text explanations
+      # forcing IMAGE only prevents the model from falling back to text explanations
       response_modalities = ["IMAGE"],
-      image_config=types.ImageConfig(
-          aspect_ratio      =  "1:1",
-          # aspect_ratio      =  "auto",   # invalid argument
-          image_size        =  "1K",
-          output_mime_type  =  "image/png",
+
+      tools = nbTools,
+
+      thinking_config=types.ThinkingConfig(
+          thinking_level=thinkingLvl,
       ),
+
+      image_config=types.ImageConfig(**imgCfgArgs),
     )
     # if image generation fails:
     imgDbg = False
@@ -977,6 +1014,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
           text= """Include a short comment before the image explaining your reasoning or any issues you had with this request."""
       )
       prts.append(prt)
+
 
 
 
@@ -1026,6 +1064,9 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
 
       # text extraction
       for idx1, part in enumerate(chunk.candidates[0].content.parts):
+          # skipping intermediate thought parts to prevent saving draft images as final output
+          if getattr(part, "thought", False):
+              continue
 
           # extracting text directly from the part avoids the SDK warning triggered by chunk.text
           if   hasattr(part, "text") and part.text:
@@ -1044,10 +1085,11 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
           # legacy inline_data where bytes are embedded directly
           elif hasattr(part, "inline_data") and part.inline_data and part.inline_data.data:
               imgDir.mkdir(parents=True, exist_ok=True)
-              core = f"output_{imgIdx:02}_{int(modelTemp*100):03}degr"
+              ext  = extFromMime(part.inline_data.mime_type)
+              core = f"output_{imgIdx:02}_{str(imgSize).lower()}" if isNanoBanana else f"output_{imgIdx:02}_{int(modelTemp*100):03}degr"
               cntr = 0
               while True:
-                  outPth = imgDir / f"{core}_{cntr:02}.png"
+                  outPth = imgDir / f"{core}_{cntr:02}{ext}"
                   if outPth.exists():
                     cntr += 1
                   else:
@@ -1062,10 +1104,11 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
           # handle new file_data where images are exposed as files in the response
           elif hasattr(part, "file_data") and part.file_data and part.file_data.file_uri:
               imgDir.mkdir(parents=True, exist_ok=True)
-              core = f"output_{imgIdx:02}_{int(modelTemp*100):03}degr"
+              ext  = extFromMime(getattr(part.file_data, "mime_type", None))
+              core = f"output_{imgIdx:02}_{str(imgSize).lower()}" if isNanoBanana else f"output_{imgIdx:02}_{int(modelTemp*100):03}degr"
               cntr = 0
               while True:
-                  outPth = imgDir / f"{core}_{cntr:02}.png"
+                  outPth = imgDir / f"{core}_{cntr:02}{ext}"
                   if outPth.exists():
                     cntr += 1
                   else:
@@ -1080,7 +1123,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
               except Exception as exc:
                   stackTrace(exc)
                   print(f"[chat_completion] failed to download file_data {part.file_data.file_uri}")
-
+          # xxxxxxxx
 
 
           # debug unhandled parts to catch future API changes

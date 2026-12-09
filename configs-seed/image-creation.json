@@ -1,9 +1,25 @@
 {
-    "is_nano_banana":   true,
-    "model-smaller-cheaper-2":     "gemini-3.1-flash-lite-image",
-    "model":           "gemini-nano-banana-3",
-    "temperature":      0.512,
-    "top_p":            0.9,
-    "top_k":            1,
-    "grounding":        true
+    "is_nano_banana":          true,
+    "model-smaller-cheaper":   "gemini-nano-banana-2.1",
+    "model":                   "gemini-nano-banana-3",
+    "thinking_level_help":     "MINIMAL, MEDIUM (default), HIGH",
+    "thinking_level":          "MEDIUM",
+    "grounding":               true,
+
+    "max_upload_kb":           2048,
+
+    "image_size_help":         "1K, 2K (default), 4K, 8K, or custom WIDTHxHEIGHT (512x512..2048x2048; omit aspect_ratio for custom WxH)",
+    "image_size":              "2K",
+
+    "image_aspect_ratio_help": "null (auto) or 1:1, 2:3, 3:2, 3:4, 4:3, 4:5, 5:4, 1:4, 4:1, 1:8, 8:1, 9:16, 16:9, 21:9",
+    "image_aspect_ratio":      null,
+
+    "image_background_help":   "AUTO (model decides), TRANSPARENT (RGBA PNG cutout), OPAQUE (solid background)",
+    "image_background":        "TRANSPARENT",
+
+    "image_svg_layering_help": "false (raster) or true (editable layered SVG + PNG preview; single-turn only, disables grounding, slower, bills per layer)",
+    "image_svg_layering":      false,
+
+    "image_output_mime_type_help": "image/png (required for TRANSPARENT) or image/jpeg",
+    "image_output_mime_type":      "image/png"
 }

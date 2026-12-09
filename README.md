@@ -85,14 +85,74 @@
 
 ## Image creation
 
-Text to image creating - using Google's `nano banana` family of models.
+Text-to-image and image editing using Google's `gemini-nano-banana-3` model (requires `google-genai >= 3.8.0`).
 
-See example config for details.
+Outputs are saved into `./extracted_images/` with extensions derived from the API response MIME type (`.png`, `.jpg`, `.svg`).
+
+### Config options (`image-creation.json`)
+
+* `image_size`: `"1K"`, `"2K"` (default), `"4K"`, `"8K"`, or custom `"WIDTHxHEIGHT"` (`512x512` to `2048x2048`).
+
+* `image_aspect_ratio`: `null` (auto from prompt / preserves input ratio) 
+        or one of 14 presets (`1:1`, `2:3`, `3:2`, `3:4`, `4:3`, `4:5`, `5:4`, `1:4`, `4:1`, `1:8`, `8:1`, `9:16`, `16:9`, `21:9`). 
+        Automatically omitted when using custom `WIDTHxHEIGHT`.
+
+* `image_background`: Output background — `"AUTO"` (model decides), `"TRANSPARENT"` (RGBA PNG cutout; requires `image/png`), or `"OPAQUE"`.
+
+* `thinking_level`: `"MINIMAL"`, `"MEDIUM"` (default), or `"HIGH"`.
+
+* `max_upload_kb`: Increased (e.g. `20480` = 20 MB) in image profiles to allow multi-photo reference uploads.
+
+* `image_svg_layering`: `false` (default) or `true` (`task="SVG_LAYERING"`). 
+   Generates an editable layered `.svg` with live `<text>` plus a flattened `.png` preview.  
+   Single-turn only, disables grounding, takes several minutes, and bills each embedded raster layer separately.
+
+    * Speed: several minutes.
+    * Cost:  each embedded raster layer cost extra
+    * Single-turn only
+    * Use case: posters and infographics with editable `<text>` elements — not for photographs or virtual try-on.
+
+
+* Note: `temperature`, `top_p`, and `top_k` are omitted automatically.
+
+
+### Prompt-driven editing & layers
+
+* Layer decomposition: Splitting a flat image into 3–6 full-canvas RGBA PNG layers 
+    (Layer 0 = inpainted background, Layers 1..N = transparent foregrounds) 
+    is prompt-driven — ask for it in `req-XX.md`, no extra config flag required.
+
+* Semantic object targeting: Soft targeting (e.g. *"change the chair to red leather"*) is prompt-driven,  
+or guided by drawing visual red-box markup directly on the input image.
+
+* Hard mask editing: Pixel-exact bounded editing via `Part.image_metadata` (`BASE_IMAGE` + same-resolution binary PNG `MASK`  
+where white = edit, black = locked pixels) is supported by the API if strict pixel locking is needed later.
+
+### Not implemented
+
+#### Hard Mask Editing
+
+* An upload annotation `Part.image_metadata` telling the API which pixels are allowed to change.
+* Uploading two images
+  1. Image `reference_type="BASE_IMAGE"`.
+  2. A same-resolution black-and-white PNG you painted marked with `reference_type="MASK"`  
+        white pixels = editable region, 
+        black pixels = locked/untouched pixels.
+
+
+#### `interactions.create(..., previous_interaction_id=...)`
+
+* Quality advantage - specifically for multi-turn editing (3–5 refinements). Google retains the model's prior `thought_signature` and internal reasoning chain across turns, follow-up edits preserve pose, lighting, and identity more consistently than re-uploading the previous PNG as a fresh `user` image.
+
+
 
 
 ## File uploads
 
-Files are attached to the latest message only. Total upload size is limited to **500 kB** (exits if exceeded). 
+Files are attached to the latest message only.  
+Total upload size is limited by `max_upload_kb` in config (default 512 kB for text/coding, 
+higher for image profiles; exits if exceeded).
+
 
 * All files in `./context` and its subtree.  
   Skipping `extracted_blocks_*` and `extracted_images`
