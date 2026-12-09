@@ -85,6 +85,8 @@
 
 ## Image creation
 
+Compare https://flow.google.com
+
 Text-to-image and image editing using Google's `gemini-nano-banana-3` model (requires `google-genai >= 3.8.0`).
 
 Outputs are saved into `./extracted_images/` with extensions derived from the API response MIME type (`.png`, `.jpg`, `.svg`).
@@ -143,7 +145,6 @@ where white = edit, black = locked pixels) is supported by the API if strict pix
 #### `interactions.create(..., previous_interaction_id=...)`
 
 * Quality advantage - specifically for multi-turn editing (3–5 refinements). Google retains the model's prior `thought_signature` and internal reasoning chain across turns, follow-up edits preserve pose, lighting, and identity more consistently than re-uploading the previous PNG as a fresh `user` image.
-
 
 
 

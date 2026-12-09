@@ -315,6 +315,70 @@ def billing(usg, mdl, cntInpImgs=0, outImgDims=None):
     print(f"\t {'Total Tokens:':24} {cntTotalK:6.1f}k    ${costTotal:4.2f}")
 
 
+def formatBlockDiag(promptFb, finishRsn, finishMsg, safetyRtgs):
+
+    lines = []
+    blockKeywords = [
+        "SAFETY",
+        "PROHIBITED",
+        "BLOCKLIST",
+        "SPII",
+        "RECITATION",
+    ]
+
+    # checking prompt-level rejection first
+    blkRsn = getattr(promptFb, "block_reason", None) if promptFb else None
+    blkMsg = getattr(promptFb, "block_reason_message", None) if promptFb else None
+    if blkRsn:
+        lines.append(f"[DIAG] cause: CENSORSHIP / PROMPT BLOCKED ({blkRsn})")
+        if blkMsg:
+            lines.append(f"[DIAG] prompt_block_message: {blkMsg}")
+
+    # classifying candidate finish reason
+    if finishRsn:
+        rsnStr  = str(finishRsn).upper()
+        isBlock = False
+        for idx1, kw in enumerate(blockKeywords):
+            if kw in rsnStr:
+                isBlock = True
+                break
+
+        if isBlock:
+            lines.append(f"[DIAG] cause: CENSORSHIP / OUTPUT BLOCKED ({finishRsn})")
+        elif "NO_IMAGE" in rsnStr:
+            lines.append(f"[DIAG] cause: MODEL DECLINED / NO_IMAGE ({finishRsn})")
+        elif "MAX_TOKENS" in rsnStr:
+            lines.append(f"[DIAG] cause: TOKEN LIMIT ({finishRsn})")
+        else:
+            lines.append(f"[DIAG] cause: {finishRsn}")
+
+    if finishMsg:
+        lines.append(f"[DIAG] finish_message: {finishMsg}")
+
+    if not blkRsn and not finishRsn:
+        lines.append("[DIAG] cause: UNKNOWN (api returned no finish_reason or prompt_feedback)")
+
+    # dumping safety ratings from prompt and candidate
+    allRtgs = []
+    pRtgs = getattr(promptFb, "safety_ratings", None) if promptFb else None
+    if pRtgs:
+        for idx1, rtg in enumerate(pRtgs):
+            allRtgs.append(("prompt", rtg))
+    if safetyRtgs:
+        for idx1, rtg in enumerate(safetyRtgs):
+            allRtgs.append(("candidate", rtg))
+
+    for idx1, tpl in enumerate(allRtgs):
+        src  = tpl[0]
+        rtg  = tpl[1]
+        cat  = getattr(rtg, "category", None)
+        prob = getattr(rtg, "probability", None)
+        sev  = getattr(rtg, "severity", None)
+        blk  = getattr(rtg, "blocked", None)
+        lines.append(f"[DIAG] safety ({src}): {cat} | prob={prob} | sev={sev} | blocked={blk}")
+
+    return "\n".join(lines)
+
 
 
 def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=False, isGrounding=False):
@@ -1022,6 +1086,12 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
   imgIdx     = 0
   outImgDims = []
 
+  lastPromptFb   = None
+  lastFinishRsn  = None
+  lastFinishMsg  = None
+  lastSafetyRtgs = None
+  thoughtBuf     = []
+
   # ensuring unified output directory for generated images exists
   imgDir = dirChat / "extracted_images"
 
@@ -1057,15 +1127,41 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
       if hasattr(chunk, "usage_metadata") and chunk.usage_metadata:
           usg = chunk.usage_metadata
 
+      # capturing prompt-level block metadata
+      pFb = getattr(chunk, "prompt_feedback", None)
+      if pFb and (getattr(pFb, "block_reason", None) or getattr(pFb, "safety_ratings", None)):
+          lastPromptFb = pFb
+
+      # capturing candidate finish reason and safety ratings before empty-parts check
+      if chunk.candidates:
+          cand0 = chunk.candidates[0]
+          fRsn  = getattr(cand0, "finish_reason", None)
+          fMsg  = getattr(cand0, "finish_message", None)
+          sRtgs = getattr(cand0, "safety_ratings", None)
+          if fRsn:
+              lastFinishRsn = fRsn
+          if fMsg:
+              lastFinishMsg = fMsg
+          if sRtgs:
+              lastSafetyRtgs = sRtgs
 
       if not chunk.candidates or not chunk.candidates[0].content or not chunk.candidates[0].content.parts:
-          print("not chunk.candidates, chunk.candidates[0].content, chunk.candidates[0].content.parts")
+          fRsnStr = str(lastFinishRsn or "")
+          if fRsnStr and "STOP" not in fRsnStr:
+              print(f"\n[warn] empty chunk | finish_reason={lastFinishRsn} | finish_message={lastFinishMsg}")
+          elif lastPromptFb and getattr(lastPromptFb, "block_reason", None):
+              print(f"\n[warn] empty chunk | prompt_block_reason={lastPromptFb.block_reason}")
+          else:
+              print("not chunk.candidates, chunk.candidates[0].content, chunk.candidates[0].content.parts")
           continue
+
 
       # text extraction
       for idx1, part in enumerate(chunk.candidates[0].content.parts):
           # skipping intermediate thought parts to prevent saving draft images as final output
           if getattr(part, "thought", False):
+              if hasattr(part, "text") and part.text:
+                  thoughtBuf.append(part.text)
               continue
 
           # extracting text directly from the part avoids the SDK warning triggered by chunk.text
@@ -1123,7 +1219,6 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
               except Exception as exc:
                   stackTrace(exc)
                   print(f"[chat_completion] failed to download file_data {part.file_data.file_uri}")
-          # xxxxxxxx
 
 
           # debug unhandled parts to catch future API changes
