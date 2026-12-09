@@ -203,16 +203,44 @@ def billing(usg, mdl, cntInpImgs=0, outImgDims=None):
         #              at $120/1m
         #    = $0.24  per img
         #    = $0.134 per img or
-        "gemini-3-pro-image-preview": [
-            [ "prompt_token_count",       2.00, "prompt / input"  ],
-            [ "thoughts_token_count",    12.00, "thinking"        ],
+
+
+        # older image stuff
+        "gemini-3-pro-image": [
+            [ "prompt_token_count",       2.00, "prompt / input"    ],
+            [ "thoughts_token_count",    12.00, "thinking"          ],
             [ "candidates_token_count", 120.00, "response / output" ],
         ],
-        "gemini-3.1-flash-image-preview": [
-            [ "prompt_token_count",       0.50, "prompt / input"  ],
-            [ "thoughts_token_count",     3.00, "thinking"        ],
+        # Deprecated - use nano-banana-2.1 / 3
+        "gemini-3.1-flash-image": [  
+            [ "prompt_token_count",       0.50, "prompt / input"    ],
+            [ "thoughts_token_count",     3.00, "thinking"          ],
             [ "candidates_token_count",  60.00, "response / output" ],
         ],
+        "gemini-nano-banana-2.1": [
+            # replacement for gemini-3.1-flash-image 
+            [ "prompt_token_count",       1.50, "prompt / input"    ],
+            [ "thoughts_token_count",     7.50, "thinking"          ],
+            [ "candidates_token_count",  30.00, "response / output" ],
+        ],
+
+
+
+        # 2026 december
+        "gemini-nano-banana-3": [
+            # RGBA transparency, layer decomposition, hard mask editing, upscaling, and layered SVGs
+            [ "prompt_token_count",       1.50, "prompt / input"    ],
+            [ "thoughts_token_count",     7.50, "thinking"          ],
+            [ "candidates_token_count",  30.00, "response / output" ],
+        ],
+        "gemini-3.1-flash-lite-image": [
+            # fast, lowest-cost
+            [ "prompt_token_count",       0.25, "prompt / input"    ],
+            [ "thoughts_token_count",     1.50, "thinking"          ],
+            [ "candidates_token_count",  30.00, "response / output" ],
+        ],
+
+
     }
 
     if not usg:
