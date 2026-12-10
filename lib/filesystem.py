@@ -6,7 +6,6 @@ import re
 from   math    import floor
 from   pathlib import Path
 from   math    import floor
-from   collections import Counter
 
 
 from   lib.util       import stackTrace
@@ -157,67 +156,3 @@ def recentMdFiles(inpDir, ccNum=None):
         return None, [], None, None
 
 
-def buildSlugExt(reqFile):
-
-  try:
-    inpPth = reqFile.parent
-    
-    firstText = reqFile.read_text()
-    words = re.findall(r'[a-z0-9]+', firstText.lower())
-    
-    stopWords = {
-      "der", "die", "das", "und", "in", "den", "von", "zu", "mit", "ein", "eine", 
-      "ist", "es", "nicht", "auch", "auf", "fuer", "dass", "sie", "sich", "wie", 
-      "im", "des", "dem", "wir", "ich", "als", "an", "nach", "nur", "oder", "um", 
-      "man", "aus", "aber", "wenn", "was", "kann", "mir", "mich", "dir", "dich", 
-      "the", "to", "and", "a", "of", "in", "is", "it", "you", "that", "he", "was", 
-      "for", "on", "are", "with", "as", "i", "his", "they", "be", "at", "one", 
-      "have", "this", "from", "or", "had", "by", "not", "word", "but", "what", 
-      "some", "we", "can", "out", "other", "were", "all", "there", "when", "up", 
-      "use", "your", "how", "said", "an", "each", "she", "will", "then", "them",
-      "these", "so", "some", "her", "would", "make", "like", "him", "into", "time",
-      "has", "look", "two", "more", "write", "go", "see", "number", "no", "way",
-      "could", "people", "my", "than", "first", "water", "been", "call", "who",
-      "oil", "its", "now", "find", "long", "down", "day", "did", "get", "come",
-      "made", "may", "part", "req", "rsp", "md", "python", "code"
-    }
-
-    filteredWords = []
-    for idx1, word in enumerate(words):
-      if word not in stopWords:
-        if len(word) > 2:
-          filteredWords.append(word)
-
-    wordCounts = Counter(filteredWords)
-    
-    topWords = []
-    for idx1, item in enumerate(wordCounts.most_common(5)):
-      topWords.append(item[0])
-
-    slug = "-".join(topWords)[:54]  # limit chars
-    slug = re.sub(r'[^a-z0-9\-]', '', slug)  # safe for filenames
-
-    firstSubdir = reqFile.parents[len(reqFile.parents)-2]
-    secndSubdir = reqFile.parents[len(reqFile.parents)-3]
-    memoFile    = firstSubdir / f"{secndSubdir.name}-{slug}.md"
-    
-    reqFiles = list(inpPth.glob("req*.md"))
-    
-    def numericKey(pth):
-        # matching optional hyphen and leading zeros for request files
-        match = re.search(r"req-?(\d+)", pth.stem, re.IGNORECASE)
-        if match:
-            return int(match.group(1))
-        else:
-            return 0
-
-    reqFiles.sort(key=numericKey)
-
-    allReqTexts = []
-    for idx1, pth in enumerate(reqFiles):
-      allReqTexts.append(pth.read_text())
-
-    memoFile.write_text("\n-----\n".join(allReqTexts))
-
-  except Exception as exc:
-    stackTrace(exc)

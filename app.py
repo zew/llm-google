@@ -11,9 +11,11 @@ from   pathlib  import Path
 
 
 from   lib.util                 import stackTrace
-from   lib.filesystem           import recentMdFiles, createNewReq, initWorkspace, dirCurrent, dirCloud, dirCloudUnpacked
-from   lib.nanobanana           import genChatCompletionNanoBanana
-from   lib.chat_completion      import genCC
+# constants
+from   lib.filesystem           import dirCurrent, dirCloud, dirCloudUnpacked
+from   lib.filesystem           import recentMdFiles, createNewReq, initWorkspace
+
+from   lib.llm                  import genCC
 
 
 print(f"imports1 {time.perf_counter() - tImports:.1f}s")
@@ -49,7 +51,7 @@ initWorkspace()
 
 
 if googleBucket1:
-    from lib.download_cloud import downloadChatFromCloud, processDownloaded
+    from lib.tool_download_cloud import downloadChatFromCloud, processDownloaded
     downloadChatFromCloud(googleBucket1)
     outDir = dirCloud / googleBucket1
     processDownloaded(outDir)
@@ -57,14 +59,14 @@ if googleBucket1:
 
 
 if googleBucket2:
-    from lib.download_cloud import processDownloaded
+    from lib.tool_download_cloud import processDownloaded
     outDir = dirCloud / googleBucket2
     processDownloaded(outDir)
     sys.exit(0)
 
 
 if googleBucketUnpack:
-    from lib.download_cloud import unpackChats
+    from lib.tool_download_cloud import unpackChats
     inDir  = dirCloud
     outDir = dirCloudUnpacked # cannot be a subdir
     unpackChats(inDir, outDir)
@@ -74,13 +76,13 @@ if googleBucketUnpack:
 
 
 if isClassify:
-    from lib.classify import classify
+    from lib.tool_classify import classify
     classify()
     sys.exit(0)
 
 
 if isSummarize:
-    from lib.summarize import createSummaries
+    from lib.tool_summarize import createSummaries
     createSummaries()
     sys.exit(0)
 
@@ -114,10 +116,6 @@ print(f"\t  next req name {nextReq} - next resp name is {nextRsp}")
 
 
 
-# if True:
-if False and isNanoBanana:
-  genChatCompletionNanoBanana( inpPth )
-  sys.exit(-1)
 
 
 
@@ -160,8 +158,3 @@ print(f"[timing] genCC total: {time.perf_counter() - tGen:.2f}s (wall: {time.per
 
 
 
-# create slug
-if len(fSeq) > 0:
-    pass
-    # use --summaries
-    # buildSlugExt(fSeq[0])

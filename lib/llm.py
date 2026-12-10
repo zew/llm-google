@@ -1,26 +1,29 @@
 import time
+
 tImports = time.perf_counter()
 
+import httpx
+import json
 import os
 from   pathlib  import Path
-import json
-import sys
 import re
-import struct
-import io
+import sys
 
-from   PIL import Image, ImageFilter
-from   markitdown import MarkItDown
-from   google import genai
+
+from   markitdown   import MarkItDown
+
+from   google       import genai
 from   google.genai import types
+from   google.genai import errors
 
 
 from   lib.util             import stackTrace
 from   lib.filesystem       import createNewReq, openInVsCode, dirConfigs, dirArchive
 
+from   lib.llm_img import exceeding2k, extFromMime, getImgDim, prepareMaskPng
+from   lib.llm_rsp import blocksStore, embeddedBlocks, responseCompaction
 
-import httpx
-from google.genai import errors
+
 
 
 print(f"imports2 {time.perf_counter() - tImports:.1f}s")
@@ -28,261 +31,25 @@ print(f"imports2 {time.perf_counter() - tImports:.1f}s")
 
 
 
-FILE_NAME_PATTERN  = re.compile(r"File\s+`([^`]+)`:")
-FENCE_OPEN_PATTERN = re.compile(r"^(`{3,})(.*)$")
-
-def breakoutBlocks(txt, minLinesToStrip=12, stripNamedFilesAlways=True):
-
-    blocks = {}
-    cleanedLines = []
-
-    bl = []
-    curLg = None
-    curFn = None
-    insideBlock = False
-    fenceLen = 0
-    openLine = ""
-
-    for ln in txt.splitlines():
-        strippedLine = ln.strip()
-
-        if not insideBlock:
-            # Dateinamen-Zeile nur außerhalb von Codeblöcken erkennen
-            match = FILE_NAME_PATTERN.match(strippedLine)
-            if match:
-                curFn = match.group(1)
-                cleanedLines.append(ln)
-                continue
-
-            # opening fence (3 backticks or more)
-            fenceMatch = FENCE_OPEN_PATTERN.match(strippedLine)
-            if fenceMatch:
-                insideBlock = True
-                fenceLen = len(fenceMatch.group(1))
-                curLg = fenceMatch.group(2).strip().lower() or "plain"
-                openLine = ln
-                bl = []
-                continue
-
-            # if regular text between "File `...`:" and block => curFn reset
-            if strippedLine:
-                curFn = None
-
-            cleanedLines.append(ln)
-
-        else:
-            # closing fence - at least as long as opening
-            isClosingFence = (
-                len(strippedLine) >= fenceLen
-                and set(strippedLine) == {"`"}
-            )
-
-            if isClosingFence:
-                insideBlock = False
-                content = "\n".join(bl)
-
-                blocks.setdefault(curLg, []).append({
-                    "content": content,
-                    "filename": curFn,
-                })
-
-                shouldStrip = (
-                    (stripNamedFilesAlways and curFn is not None)
-                    or len(bl) >= minLinesToStrip
-                )
-
-                if shouldStrip:
-                    fileAttr = f' file="{curFn}"' if curFn else ""
-                    cleanedLines.append(
-                        f'<omitted_code_block{fileAttr} lang="{curLg}" '
-                        f'lines="{len(bl)}" note="removed by harness; see latest context" />'
-                    )
-                else:
-                    cleanedLines.append(openLine)
-                    cleanedLines.extend(bl)
-                    cleanedLines.append(ln)
-
-                # reset curFn after every block
-                curLg = None
-                curFn = None
-                bl = []
-                fenceLen = 0
-                openLine = ""
-            else:
-                bl.append(ln)
-
-    # if answer terminated without closing fence
-    if insideBlock:
-        cleanedLines.append(openLine)
-        cleanedLines.extend(bl)
-
-    return blocks, "\n".join(cleanedLines)
-
-
-
-def embeddedBlocks(pth):
-    pth = Path(pth)
-    txt = pth.read_text(encoding="utf-8")
-    blocks, _ = breakoutBlocks(txt)
-    return blocks
-
-
-def blocksStore(blocks, outDir):
-
-    outDir = Path(outDir)
-    outDir.mkdir(parents=True, exist_ok=True)
-
-    for idx1, language in enumerate(blocks):
-
-        blockList = blocks[language]
-
-        for idx2, blockObj in enumerate(blockList):
-
-            cnt = blockObj["content"]
-            fn  = blockObj["filename"]
-            if fn:
-                fn = Path(fn).name
-            else:
-                fn = f"{language}_block_{idx2 + 1}.{language}"
-
-            pth = outDir / fn
-            pth.write_text(cnt, encoding="utf-8")
-
-
-def responseCompaction(txt, minLinesToStrip=12, stripNamedFilesAlways=True):
-    _, cleaned = breakoutBlocks(
-        txt,
-        minLinesToStrip=minLinesToStrip,
-        stripNamedFilesAlways=stripNamedFilesAlways,
-    )
-    return cleaned
-
-
-
-
-def getImgDim(bts):
-
-    # detecting svg xml outputs before binary png header check
-    head = bts[:128].lstrip()
-    if head.startswith(b"<svg") or head.startswith(b"<?xml"):
-        return "svg"
-
-    # extracting width and height from png ihdr chunk bytes 16..24
-    if len(bts) >= 24 and bts[:8] == b"\x89PNG\r\n\x1a\n":
-        w, h = struct.unpack(">II", bts[16:24])
-        return f"{w}x{h}"
-    return "1024x1024"
-
-def extFromMime(mimeType):
-
-    # mapping response mime type to file extension
-    mt = (mimeType or "").lower().strip()
-    if mt == "image/svg+xml":
-        return ".svg"
-    if mt in ["image/jpeg", "image/jpg"]:
-        return ".jpg"
-    if mt == "image/webp":
-        return ".webp"
-    return ".png"
-
-
-def isImgSizeExceeding2k(imgSize):
-
-    # rejecting 4k/8k presets and custom dimensions exceeding 2048px for masked edits
-    szStr = str(imgSize or "").strip().upper()
-    if szStr in ["4K", "8K"]:
-        return True
-    if "X" in szStr:
-        prts = szStr.split("X")
-        if len(prts) == 2 and prts[0].isdigit() and prts[1].isdigit():
-            if int(prts[0]) > 2048 or int(prts[1]) > 2048:
-                return True
-    return False
-
-
-def prepareMaskPng(pthMask: Path, pthBase: Path, dilationPx: int = 0):
-
-    # validating base opacity, matching dimensions, and binarizing mask to lossless png
-    try:
-        with Image.open(pthBase) as baseImg:
-            baseW, baseH = baseImg.size
-            baseHasAlpha = baseImg.mode in ("RGBA", "LA") or (baseImg.mode == "P" and "transparency" in baseImg.info)
-            if baseHasAlpha:
-                aMin, _ = baseImg.convert("RGBA").getchannel("A").getextrema()
-                if aMin < 255:
-                    print(f"[chat_completion] base image '{pthBase.name}' has transparent pixels; masked edits require opaque base image.")
-                    sys.exit(-1)
-
-        with Image.open(pthMask) as rawMask:
-            maskW, maskH = rawMask.size
-            if (maskW, maskH) != (baseW, baseH):
-                print(f"[chat_completion] mask dimension mismatch: '{pthMask.name}' is {maskW}x{maskH}, base '{pthBase.name}' is {baseW}x{baseH}.")
-                sys.exit(-1)
-
-            # binarizing alpha channel when transparent pixels exist; otherwise thresholding luminance
-            maskHasAlpha = rawMask.mode in ("RGBA", "LA") or (rawMask.mode == "P" and "transparency" in rawMask.info)
-            useAlpha = False
-            if maskHasAlpha:
-                alphaCh = rawMask.convert("RGBA").getchannel("A")
-                aMin, _ = alphaCh.getextrema()
-                if aMin < 255:
-                    useAlpha = True
-
-            if useAlpha:
-                maskL   = alphaCh.point(lambda p: 255 if p >= 128 else 0, mode="L")
-                srcMode = "alpha"
-            else:
-                maskL   = rawMask.convert("L").point(lambda p: 255 if p >= 128 else 0, mode="L")
-                srcMode = "luma"
-
-            # applying optional morphological dilation to expand editable white mask boundary
-            if dilationPx > 0:
-                maskL = maskL.filter(ImageFilter.MaxFilter(size=dilationPx * 2 + 1))
-
-            # rejecting all-black masks before api call
-            if maskL.getbbox() is None:
-                print(f"[chat_completion] mask '{pthMask.name}' has no white pixels (all-black mask rejected by api).")
-                sys.exit(-1)
-
-            buf = io.BytesIO()
-            maskL.save(buf, format="PNG")
-            return buf.getvalue(), srcMode
-    except SystemExit:
-        raise
-    except Exception as exc:
-        stackTrace(exc)
-        print(f"[chat_completion] failed to prepare mask {pthMask}")
-        sys.exit(-1)
-
 
 def billing(usg, mdl, cntInpImgs=0, outImgDims=None):
 
     # defining standard per-million token rates without promotional discounts
     modelPricing = {
-        "gemini-3.1-pro-preview": [
-            [ "prompt_token_count",       2.00, "prompt / input"  ],
-            [ "thoughts_token_count",    12.00, "thinking"        ],
-            [ "candidates_token_count",  12.00, "response / output" ],
-        ],
-        "gemini-4-argon": [
-            [ "prompt_token_count",       4.00, "prompt / input"  ],
-            [ "thoughts_token_count",    20.00, "thinking"        ],
-            [ "candidates_token_count",  20.00, "response / output" ],
-        ],
-        "gemini-4-carbon": [
-            [ "prompt_token_count",       4.00, "prompt / input"  ],
-            [ "thoughts_token_count",    20.00, "thinking"        ],
-            [ "candidates_token_count",  20.00, "response / output" ],
+        "gemini-4-hydrogen": [
+            [ "prompt_token_count",       1.50, "prompt / input"  ],
+            [ "thoughts_token_count",     7.50, "thinking"        ],
+            [ "candidates_token_count",   7.50, "response / output" ],
         ],
         "gemini-4-neon": [
             [ "prompt_token_count",       3.00, "prompt / input"  ],
             [ "thoughts_token_count",    15.00, "thinking"        ],
             [ "candidates_token_count",  15.00, "response / output" ],
         ],
-        "gemini-4-hydrogen": [
-            [ "prompt_token_count",       1.50, "prompt / input"  ],
-            [ "thoughts_token_count",     7.50, "thinking"        ],
-            [ "candidates_token_count",   7.50, "response / output" ],
+        "gemini-4-carbon": [
+            [ "prompt_token_count",       4.00, "prompt / input"  ],
+            [ "thoughts_token_count",    20.00, "thinking"        ],
+            [ "candidates_token_count",  20.00, "response / output" ],
         ],
 
         # billing output images via api token representation
@@ -291,28 +58,6 @@ def billing(usg, mdl, cntInpImgs=0, outImgDims=None):
         #              at $120/1m
         #    = $0.24  per img
         #    = $0.134 per img or
-
-
-        # older image stuff
-        "gemini-3-pro-image": [
-            [ "prompt_token_count",       2.00, "prompt / input"    ],
-            [ "thoughts_token_count",    12.00, "thinking"          ],
-            [ "candidates_token_count", 120.00, "response / output" ],
-        ],
-        # Deprecated - use nano-banana-2.1 / 3
-        "gemini-3.1-flash-image": [
-            [ "prompt_token_count",       0.50, "prompt / input"    ],
-            [ "thoughts_token_count",     3.00, "thinking"          ],
-            [ "candidates_token_count",  60.00, "response / output" ],
-        ],
-        "gemini-nano-banana-2.1": [
-            # replacement for gemini-3.1-flash-image
-            [ "prompt_token_count",       1.50, "prompt / input"    ],
-            [ "thoughts_token_count",     7.50, "thinking"          ],
-            [ "candidates_token_count",  30.00, "response / output" ],
-        ],
-
-
 
         # 2026 december
         "gemini-nano-banana-3": [
@@ -361,7 +106,7 @@ def billing(usg, mdl, cntInpImgs=0, outImgDims=None):
 
         imgInfo = ""
 
-        # appending input image count and per-image token average when images were uploaded
+        # input image count and per-image token average when images were uploaded
         if attrName == "prompt_token_count" and cntInpImgs > 0:
             cntImgTok = 0
             details = getattr(usg, "prompt_tokens_details", None)
@@ -374,7 +119,7 @@ def billing(usg, mdl, cntInpImgs=0, outImgDims=None):
             perImgK   = (cntImgTok / cntInpImgs) / 1000.0
             imgInfo = f"   - {cntInpImgs} imgs á {perImgK:.1f} k"
 
-        # appending generated image count and pixel dimensions when output images exist
+        # generated image count and pixel dimensions when output images exist
         if attrName == "candidates_token_count" and outImgDims and len(outImgDims) > 0:
             cntOut    = len(outImgDims)
             sfx       = "imgs" if cntOut > 1 else "img"
@@ -386,104 +131,19 @@ def billing(usg, mdl, cntInpImgs=0, outImgDims=None):
     print(f"\t {'Total Tokens:':24} {cntTotalK:6.1f}k    ${costTotal:4.2f}")
 
 
-def formatBlockDiag(promptFb, finishRsn, finishMsg, safetyRtgs):
-
-    lines = []
-    blockKeywords = [
-        "SAFETY",
-        "PROHIBITED",
-        "BLOCKLIST",
-        "SPII",
-        "RECITATION",
-    ]
-
-    # checking prompt-level rejection first
-    blkRsn = getattr(promptFb, "block_reason", None) if promptFb else None
-    blkMsg = getattr(promptFb, "block_reason_message", None) if promptFb else None
-    if blkRsn:
-        lines.append(f"[DIAG] cause: CENSORSHIP / PROMPT BLOCKED ({blkRsn})")
-        if blkMsg:
-            lines.append(f"[DIAG] prompt_block_message: {blkMsg}")
-
-    # classifying candidate finish reason
-    if finishRsn:
-        rsnStr  = str(finishRsn).upper()
-        isBlock = False
-        for idx1, kw in enumerate(blockKeywords):
-            if kw in rsnStr:
-                isBlock = True
-                break
-
-        if isBlock:
-            lines.append(f"[DIAG] cause: CENSORSHIP / OUTPUT BLOCKED ({finishRsn})")
-        elif "NO_IMAGE" in rsnStr:
-            lines.append(f"[DIAG] cause: MODEL DECLINED / NO_IMAGE ({finishRsn})")
-        elif "MAX_TOKENS" in rsnStr:
-            lines.append(f"[DIAG] cause: TOKEN LIMIT ({finishRsn})")
-        else:
-            lines.append(f"[DIAG] cause: {finishRsn}")
-
-    if finishMsg:
-        lines.append(f"[DIAG] finish_message: {finishMsg}")
-
-    if not blkRsn and not finishRsn:
-        lines.append("[DIAG] cause: UNKNOWN (api returned no finish_reason or prompt_feedback)")
-
-    # dumping safety ratings from prompt and candidate
-    allRtgs = []
-    pRtgs = getattr(promptFb, "safety_ratings", None) if promptFb else None
-    if pRtgs:
-        for idx1, rtg in enumerate(pRtgs):
-            allRtgs.append(("prompt", rtg))
-    if safetyRtgs:
-        for idx1, rtg in enumerate(safetyRtgs):
-            allRtgs.append(("candidate", rtg))
-
-    for idx1, tpl in enumerate(allRtgs):
-        src  = tpl[0]
-        rtg  = tpl[1]
-        cat  = getattr(rtg, "category", None)
-        prob = getattr(rtg, "probability", None)
-        sev  = getattr(rtg, "severity", None)
-        blk  = getattr(rtg, "blocked", None)
-        lines.append(f"[DIAG] safety ({src}): {cat} | prob={prob} | sev={sev} | blocked={blk}")
-
-    return "\n".join(lines)
 
 
 
 def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=False, isGrounding=False):
 
-
-
-  """
-  As of March 2026, the following Gemini models are available for chat completion:
-
-  Flash - cost-effective lightweight model
-
-       gemini-3.1-pro-preview               1M context window, advanced reasoning, coding. 64k output tokens
-       gemini-3-flash-preview               strong in coding, less reasoning depth, close to pro
-       gemini-3.1-flash-lite                Cost-efficient, fast, high-volume.
-       gemini-3.1-pro-preview-customtools   specifically for bash and custom tools.
-
-
-  For image creation
-
-      gemini-3-pro-image-preview
-      gemini-3.1-flash-image-preview
-
-
-
-  """
-
-  # tracking elapsed time across pipeline stages
   t0 = time.perf_counter()
 
   isNanoBanana = False
   mdl       = "gemini-4-neon"
-  #  gemini-4-neon   0.0  -  2.0
-  #  coding:           0.0 - 0.1
+  #  gemini-4-neon      0.0  -  2.0
+  #  coding:            0.0  -  0.1
   #  creative work -   >0.7+
+
   modelTemp    = 0.05
   rspFormat    = "text/plain"  # or None,  application/json
 
@@ -946,7 +606,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
             sys.exit(-1)
 
         # enforcing 2k resolution cap on binary mask edits
-        if hasMask and isImgSizeExceeding2k(imgSize):
+        if hasMask and exceeding2k(imgSize):
           print(f"[chat_completion] image_size '{imgSize}' exceeds 2K cap for binary mask edits.")
           sys.exit(-1)
       except SystemExit:
@@ -1122,45 +782,9 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
   cache = None
   # 300kB   ~>>  32k token minimum
   if False and (lenCtx > 100 * 1024):
-
     # tools and caching are mutually exclusive
     # cache storage is expensive anyway
-
-    if cacheId.exists():
-        prevId = cacheId.read_text(encoding="utf-8").strip()
-        try:
-            print(f"\texisting cache {prevId}...")
-            cache = client.caches.get(name=prevId)
-        except Exception:
-            print("\tcache expired or invalid. Creating new")
-            cache = None
-            cacheId.unlink()
-
-    if not cache:
-        print("\tbuilding new Context Cache...")
-        try:
-            static_parts = []
-            if arcCtx != "":
-                static_parts.append(types.Part.from_text(text=arcCtx))
-            cache = client.caches.create(
-                model=mdl,
-                config=types.CreateCachedContentConfig(
-                    # system_instruction=cntSysPrompt,   #  for simplicity of code, we always add sys prompt with system_instruction =
-                    contents=[
-                       types.Content(
-                          role="user",
-                          parts=static_parts,
-                        ),
-                    ],
-                    # ttl="21600s", # keep alive for  6 hours
-                    ttl="600s",   # keep alive for 10 min
-                )
-            )
-            cacheId.write_text(cache.name, encoding="utf-8")
-            print(f"\tcache created: {cache.name}")
-        except Exception as exc:
-            stackTrace(exc)
-            print(f"\t[chat_completion] Failed to create cache (maybe under 32k tokens?)")
+    pass
 
 
 
@@ -1184,7 +808,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
     ),
 
     # preventing model from cutting answers short
-    # no longer supported with gemini-4-argon
+    # no longer supported with gemini-4-xxx
     # presence_penalty  = 0.1,
     # frequency_penalty = 0.1,
 
@@ -1227,14 +851,15 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
 
     cfg = types.GenerateContentConfig(
 
+      # omitting temperature, top_p, top_k
+
       system_instruction = nbSysInstr,
 
       safety_settings = mySafety,
 
-      # omitting temperature, top_p, top_k because nano banana 3 rejects them with HTTP 400
       max_output_tokens = 65536,
 
-      # forcing IMAGE only prevents the model from falling back to text explanations
+      # preventing falling back to text explanations
       response_modalities = ["IMAGE"],
 
       tools = nbTools,
@@ -1302,15 +927,15 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
       if hasattr(chunk, "usage_metadata") and chunk.usage_metadata:
           usg = chunk.usage_metadata
 
-      # capturing prompt-level block metadata
+      # capturing prompt-level censorship metadata
       pFb = getattr(chunk, "prompt_feedback", None)
       if pFb and (getattr(pFb, "block_reason", None) or getattr(pFb, "safety_ratings", None)):
           lastPromptFb = pFb
 
-      # capturing candidate finish reason and safety ratings before empty-parts check
+      # capturing candidate finish reason and censorship safety ratings before empty-parts check
       if chunk.candidates:
           cand0 = chunk.candidates[0]
-          fRsn  = getattr(cand0, "finish_reason", None)
+          fRsn  = getattr(cand0, "finish_reason",  None)
           fMsg  = getattr(cand0, "finish_message", None)
           sRtgs = getattr(cand0, "safety_ratings", None)
           if fRsn:
@@ -1319,6 +944,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
               lastFinishMsg = fMsg
           if sRtgs:
               lastSafetyRtgs = sRtgs
+
 
       if not chunk.candidates or not chunk.candidates[0].content or not chunk.candidates[0].content.parts:
           fRsnStr = str(lastFinishRsn or "")
