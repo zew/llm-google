@@ -408,7 +408,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
             continue
           strayItems.append(pthItem.name + "/")
         elif pthItem.is_file():
-          if pthItem.name in ["set.cfg", ".cache.cfg"]:
+          if pthItem.name in ["set.cfg", ".cache.cfg", "to-jpg.py", "to-jpg-with-size.py"]:
             continue
           if pthItem.suffix.lower() in [".png", ".jpg", ".jpeg"]:
             continue
