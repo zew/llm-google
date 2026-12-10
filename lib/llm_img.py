@@ -1,5 +1,7 @@
+import base64
 import io
 from pathlib import Path
+import re
 import struct
 
 from lib.util import stackTrace
@@ -102,3 +104,157 @@ def prepareMaskPng(pthMask: Path, pthBase: Path, dilationPx: int = 0):
         stackTrace(exc)
         print(f"[chat_completion] failed to prepare mask {pthMask}")
         sys.exit(-1)
+
+
+def parseInteractionId(pth: Path):
+
+    # extracting interaction_id from yaml frontmatter block at top of rsp markdown
+    if not pth.exists():
+        return None
+    try:
+        txt = pth.read_text(encoding="utf-8")
+        # matching leading yaml frontmatter delimited by --- lines
+        fmMatch = re.match(r"^---\s*\n(.*?)\n---", txt, re.DOTALL)
+        if not fmMatch:
+            return None
+        # matching interaction_id key with optional single or double quotes
+        idMatch = re.search(r"^interaction_id:\s*[\"']?([^\s\"']+)[\"']?\s*$", fmMatch.group(1), re.MULTILINE)
+        if idMatch:
+            return idMatch.group(1).strip()
+        return None
+    except Exception as exc:
+        stackTrace(exc)
+        print(f"[llm_img] failed to parse interaction_id from {pth}")
+        return None
+
+
+def buildNbInput(txt, filesToProcess, dirChat: Path):
+
+    # building interactions api input array from prompt text and turn-1 attachments
+    inpBlocks = []
+
+    if txt != "":
+        inpBlocks.append({
+            "type": "text",
+            "text": txt,
+        })
+
+    try:
+        for idx1, fObj in enumerate(filesToProcess):
+            pthF = fObj["path"]
+            cat  = fObj["category"]
+            lg   = fObj.get("lang", "")
+
+            if cat == "code":
+                if "content" in fObj:
+                    fileCnt = fObj["content"]
+                else:
+                    fileCnt = pthF.read_text(encoding="utf-8")
+                pthRel = pthF.relative_to(dirChat)
+                inpBlocks.append({
+                    "type": "text",
+                    "text": f"File `{pthRel}`:\n```{lg} \n{fileCnt}\n```\n",
+                })
+
+            elif cat == "context":
+                bts = pthF.read_bytes()
+                inpBlocks.append({
+                    "type":      "document",
+                    "data":      base64.b64encode(bts).decode("utf-8"),
+                    "mime_type": fObj["mime"],
+                })
+
+            elif cat == "image":
+                bts     = fObj["bytes"] if "bytes" in fObj else pthF.read_bytes()
+                refType = fObj.get("refType")
+                imgBlk  = {
+                    "type":      "image",
+                    "data":      base64.b64encode(bts).decode("utf-8"),
+                    "mime_type": fObj["mime"],
+                }
+                # attaching interactions api annotations instead of legacy types.ImageMetadata
+                if refType == "BASE_IMAGE":
+                    imgBlk["annotations"] = [
+                        {
+                            "type":           "image_metadata",
+                            "reference_type": "base_image",
+                        }
+                    ]
+                elif refType == "MASK":
+                    imgBlk["annotations"] = [
+                        {
+                            "type":           "image_metadata",
+                            "reference_type": "mask",
+                        }
+                    ]
+                inpBlocks.append(imgBlk)
+    except Exception as exc:
+        stackTrace(exc)
+        print("[llm_img] failed to build interactions input blocks")
+
+    return inpBlocks
+
+
+def formatNbRspMd(interactionId, mdl, imgSize, imgAspectRatio, thinkingLvl, savedImgRels, nbTextBuf, thoughtBuf, usg, groundingUrls):
+
+    # building local audit receipt with yaml frontmatter for multi-turn chaining
+    lines = [
+        "---",
+        f"interaction_id: {interactionId or ''}",
+        f"model: {mdl}",
+        f"image_size: {imgSize}",
+        f"aspect_ratio: {imgAspectRatio or 'auto'}",
+        f"thinking_level: {str(thinkingLvl).lower()}",
+        "---",
+        "",
+    ]
+
+    if len(savedImgRels) > 0:
+        for idx1, imgEntry in enumerate(savedImgRels):
+            pthRel = imgEntry[0]
+            dimStr = imgEntry[1]
+            mimeTp = imgEntry[2]
+            relPosix = pthRel.as_posix()
+            lines.append(f"![{pthRel.name}]({relPosix})")
+            lines.append(f"- file: `{relPosix}` (`{dimStr}`, `{mimeTp}`)")
+            lines.append("")
+
+    if len(nbTextBuf) > 0:
+        lines.append("## Model Text")
+        lines.append("\n".join(nbTextBuf))
+        lines.append("")
+
+    if usg is not None:
+        lines.append("## Usage Metadata")
+        usgFields = [
+            ("total_input_tokens",    "prompt_token_count",     "input_tokens"),
+            ("total_thought_tokens",  "thoughts_token_count",   "thought_tokens"),
+            ("total_output_tokens",   "candidates_token_count", "output_tokens"),
+            ("total_cached_tokens",   "cached_content_token_count", "cached_tokens"),
+            ("total_tool_use_tokens", "tool_use_prompt_token_count", "tool_use_tokens"),
+            ("total_tokens",          "total_token_count",      "total_tokens"),
+        ]
+        for idx1, row in enumerate(usgFields):
+            val = getattr(usg, row[0], None)
+            if val is None:
+                val = getattr(usg, row[1], None)
+            if val is not None:
+                lines.append(f"- {row[2]}: {val}")
+        lines.append("")
+
+    if len(groundingUrls) > 0:
+        lines.append("## Grounding Sources")
+        for idx1, gUrl in enumerate(groundingUrls):
+            lines.append(f"\t{idx1}: {gUrl}")
+        lines.append("")
+
+    if len(thoughtBuf) > 0:
+        lines.append("## Thoughts")
+        lines.append("<details>")
+        lines.append("<summary>thought summary</summary>")
+        lines.append("")
+        lines.append("\n\n".join(thoughtBuf))
+        lines.append("</details>")
+        lines.append("")
+
+    return "\n".join(lines)

@@ -89,6 +89,10 @@ Compare https://flow.google.com
 
 Text-to-image and image editing using Google's `gemini-nano-banana-3` model (requires `google-genai >= 3.8.0`).
 
+Character maps etc. Do _three_ to _four_ images
+  * 1 clean turnaround sheet (front / 3/4 / back) for proportions and outfit continuity.
+  * 3 high-res single images (clean face close-up, key expression/angle, or specific prop/garment detail).
+
 Outputs are saved into `./extracted_images/` with extensions derived from the API response MIME type (`.png`, `.jpg`, `.svg`).
 
 ### Config options

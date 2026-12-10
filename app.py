@@ -103,7 +103,7 @@ if inpPth is None:
 
 
 
-print(f"inp path {inpPth}")
+print(f"\tinp path {inpPth}")
 cntTotal = len(fSeq)
 for idx1, sq in enumerate(fSeq):
   if idx1 < 2 or idx1 >= cntTotal - 2:

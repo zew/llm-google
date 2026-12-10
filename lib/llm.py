@@ -2,6 +2,7 @@ import time
 
 tImports = time.perf_counter()
 
+import base64
 import httpx
 import json
 import os
@@ -20,7 +21,7 @@ from   google.genai import errors
 from   lib.util             import stackTrace
 from   lib.filesystem       import createNewReq, openInVsCode, dirConfigs, dirArchive
 
-from   lib.llm_img import exceeding2k, extFromMime, getImgDim, prepareMaskPng
+from   lib.llm_img import buildNbInput, exceeding2k, extFromMime, formatNbRspMd, getImgDim, parseInteractionId, prepareMaskPng
 from   lib.llm_rsp import blocksStore, embeddedBlocks, responseCompaction
 
 
@@ -82,6 +83,12 @@ def billing(usg, mdl, cntInpImgs=0, outImgDims=None):
     # falling back to default pro pricing when model is unmapped
     cfgMdl = prices.get(mdl, list(prices)[1] )
 
+    # mapping generateContent usage attributes to interactions api usage attributes
+    altAttrs = {
+        "prompt_token_count":     "total_input_tokens",
+        "thoughts_token_count":   "total_thought_tokens",
+        "candidates_token_count": "total_output_tokens",
+    }
 
     print(f"\t {' ':24} Tokens     Cost")
 
@@ -93,7 +100,10 @@ def billing(usg, mdl, cntInpImgs=0, outImgDims=None):
         costPerM = row[1]
         lbl      = row[2]
 
-        cntTok = getattr(usg, attrName, 0) or 0
+        cntTok = getattr(usg, attrName, None)
+        if cntTok is None and attrName in altAttrs:
+            cntTok = getattr(usg, altAttrs[attrName], 0)
+        cntTok = cntTok or 0
 
         # skipping empty token categories
         if cntTok == 0:
@@ -110,11 +120,11 @@ def billing(usg, mdl, cntInpImgs=0, outImgDims=None):
         # input image count and per-image token average when images were uploaded
         if attrName == "prompt_token_count" and cntInpImgs > 0:
             cntImgTok = 0
-            details = getattr(usg, "prompt_tokens_details", None)
+            details = getattr(usg, "prompt_tokens_details", None) or getattr(usg, "input_tokens_by_modality", None)
             if details:
                 for idx2, dtl in enumerate(details):
                     if "IMAGE" in str( getattr(dtl, "modality", "") ).upper():
-                        cntImgTok += (getattr(dtl, "token_count", 0) or 0)
+                        cntImgTok += (getattr(dtl, "token_count", None) or getattr(dtl, "tokens", 0) or 0)
             if cntImgTok == 0:
                 cntImgTok = cntInpImgs * 1120
             perImgK   = (cntImgTok / cntInpImgs) / 1000.0
@@ -201,7 +211,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
   mdl           = cfg.get("model", mdl)
   modelTemp     = cfg.get("temperature", modelTemp)
   rspFormat     = cfg.get("response_format", rspFormat)
-#   thinkingLvl   = cfg.get("thinking_level", "HIGH")
+  #  thinkingLvl   = cfg.get("thinking_level", "HIGH")
   thinkingLvl   = cfg.get("thinking_level", "MEDIUM")
 
   # strictly enforcing "grounding" key to match CLI argument and eliminate legacy fallbacks
@@ -211,7 +221,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
 
   maxUploadKb    = cfg.get("max_upload_kb",    512)
 
-  # reading nano banana image parameters from config
+  # nano banana image parameters from config
   imgSize        = cfg.get("image_size",             "2K")
   imgAspectRatio = cfg.get("image_aspect_ratio",     None)
   imgBackground  = cfg.get("image_background",       "AUTO")
@@ -238,11 +248,11 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
   print(f"\t  thinkingLvl        {thinkingLvl}")
   print(f"\t  maxUploadKb        {maxUploadKb} kB")
   if isNanoBanana:
-      print(f"\t  img_size         {imgSize}")
-      print(f"\t  img_aspect_ratio {imgAspectRatio}")
-      print(f"\t  img_background   {imgBackground}")
-      print(f"\t  img_svg_layering {imgSvgLayering}")
-      print(f"\t  img_output_mime  {imgOutMime}")
+      print(f"\t  img_size           {imgSize}")
+      print(f"\t  img_aspect_ratio   {imgAspectRatio}")
+      print(f"\t  img_background     {imgBackground}")
+      print(f"\t  img_svg_layering   {imgSvgLayering}")
+      print(f"\t  img_output_mime    {imgOutMime}")
 
   # system prompt
   fnSysPrompt  = fnCfg.with_suffix(".md")
@@ -257,8 +267,8 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
   dbg2 = dbg[ 120:240]
   dbg3 = dbg[ 240:360]
 
-#   print(f"\tcfg name           {str(fnCfg).upper()}")
-#   print(f"\tcfg name           {str(configSet).upper()}")
+  #   print(f"\tcfg name           {str(fnCfg).upper()}")
+  #   print(f"\tcfg name           {str(configSet).upper()}")
 
 
   print(f"\t{str(fnCfg).lower()+".md":8} {dbg1}")
@@ -321,14 +331,29 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
   #    ]
   cnts = []
   cntsSize = len(cntSysPrompt)
-  print(f"\t{str(fnCfg).lower()+".md":8} size                           {cntsSize/1024:5.1f} kB")
-
+  print(f"\t{str(fnCfg).lower()+".md":12} size                       {cntsSize/1024:5.1f} kB")
+ 
 
   # LAST message gets files attached - important for uploading changed code
   lastIdx = len(fileSeq) - 1
   cntInpImgs = 0
   hasMask    = False
   compactedBytes = 0
+
+  # nano banana previous interaction_id - multi-turn server-side state
+  prevInteractionId = None
+  nbInput           = []
+  if isNanoBanana:
+      if (len(fileSeq) % 2) == 0:
+          createNewReq(dirChat, nextReq)
+      if len(fileSeq) > 1:
+          pthLastRsp = fileSeq[-2]
+          prevInteractionId = parseInteractionId(pthLastRsp)
+          if prevInteractionId is None:
+              print(f"[chat_completion] missing interaction_id in YAML frontmatter of '{pthLastRsp.name}'.")
+              print("Cannot chain multi-turn nano banana request without previous_interaction_id.")
+              sys.exit(-1)
+          print(f"\t  prev_interaction   {prevInteractionId} (from {pthLastRsp.name})")
 
 
   if compactExceptN < 1:
@@ -343,6 +368,10 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
 
 
   for idx, pthMarkdown in enumerate(fileSeq):
+
+    # nano banana skipping earlier turns -  server holds prior state via previous_interaction_id
+    if isNanoBanana and idx < lastIdx:
+      continue
 
     txt = pthMarkdown.read_text(encoding="utf-8").strip()
     cntsSize += len(txt)
@@ -388,341 +417,352 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
     #   making sure the LLM evaluates the current file state against the new question
     if idx == lastIdx:
 
-      print("\tadding  ? files context, code, images to recent message ...")
+      # nano banana turn 2+ - skipping file re-upload 
+      if isNanoBanana and prevInteractionId is not None:
+        print(f"\t[nano_banana] turn 2+: sending only {pthMarkdown.name} text with previous_interaction_id")
+        nbInput = buildNbInput(txt, [], dirChat)
+      else:
+
+        print("\tadding  ? files context, code, images to recent message ...")
 
 
-      # Reference uploaded python or images by natural language  "In the first image...",
+        # Reference uploaded python or images by natural language  "In the first image...",
 
-      dynFileSize = 0
-      filesToProcess  = []
+        dynFileSize = 0
+        filesToProcess  = []
 
-      dirContext = dirChat / "context"
-      dirContext.mkdir(parents=True, exist_ok=True)
-
-
-      # warn about stray files or directories still in dirChat (instead of dirContext) and break
-      strayItems = []
-      for pthItem in dirChat.iterdir():
-        if pthItem.is_dir():
-          if pthItem.name == "context" or pthItem.name == "extracted_images" or pthItem.name.startswith("extracted_blocks_"):
-            continue
-          strayItems.append(pthItem.name + "/")
-        elif pthItem.is_file():
-          if pthItem.name in ["set.cfg", ".cache.cfg", "to-jpg.py", "to-jpg-with-size.py"]:
-            continue
-          if pthItem.suffix.lower() in [".png", ".jpg", ".jpeg"]:
-            continue
-          if re.match(r"^(?:req|rsp)-?\d+\.(?:md|json)$", pthItem.name, re.IGNORECASE):
-            continue
-          strayItems.append(pthItem.name)
-
-      if len(strayItems) > 0:
-        print(f"stray files in '{dirChat}' that belong into '{dirContext}':")
-        for sItem in strayItems:
-          print(f"\t   - {sItem}")
-        print(f"move into {dirContext}")
-        sys.exit(-1)
-
-      # collecting text-based files (Code + Markdown)
-      try:
-        fileTypesTextAndCode = [
-           [ "Markdown"   , "*.md"   ],
-           [ "Text"       , "*.txt"  ],
-
-           [ "bash"       , "*.sh"   ],
-
-           [ "CSV"        , "*.csv"  ],
-           [ "TSV"        , "*.tsv"  ],
-           [ "Json"       , "*.json" ],
-           [ "Yaml"       , "*.yaml" ],
-           [ "XML"        , "*.xml"  ],
-           [ "LSS"        , "*.lss"  ],  # limesurvey survey xml
-
-           [ "HTML"       , "*.html" ],
-           [ "JavaScript" , "*.js"   ],
-           [ "CSS"        , "*.css"  ],
-
-           [ "Python"     , "*.py"   ],
+        dirContext = dirChat / "context"
+        dirContext.mkdir(parents=True, exist_ok=True)
 
 
-           [ "Golang"     , "*.go"   ],
-           [ "Module"     , "*.mod"  ],
-           [ "modSum"     , "*.sum"  ],
-        ]
-        for tp in fileTypesTextAndCode:
-          matchedFiles = list( dirContext.rglob(tp[1]) )
-          for idx1, pthF in enumerate(matchedFiles):
+        # warn about stray files or directories still in dirChat (instead of dirContext) and break
+        strayItems = []
+        for pthItem in dirChat.iterdir():
+          if pthItem.is_dir():
+            if pthItem.name == "context" or pthItem.name == "extracted_images" or pthItem.name.startswith("extracted_blocks_"):
+              continue
+            strayItems.append(pthItem.name + "/")
+          elif pthItem.is_file():
+            if pthItem.name in ["set.cfg", ".cache.cfg", "to-jpg.py", "to-jpg-with-size.py"]:
+              continue
+            if pthItem.suffix.lower() in [".png", ".jpg", ".jpeg"]:
+              continue
+            if re.match(r"^(?:req|rsp)-?\d+\.(?:md|json)$", pthItem.name, re.IGNORECASE):
+              continue
+            strayItems.append(pthItem.name)
 
-            # skipping output directories to prevent recursive feedback loops
-            if "extracted_blocks_" in str(pthF):
-                print(f"\t  {tp[0]:10} skipping {pthF.relative_to(dirContext)}")
-                continue
-            if "extracted_images" in str(pthF):
-                print(f"\t  {tp[0]:10} skipping {pthF.relative_to(dirContext)}")
-                continue
+        if len(strayItems) > 0:
+          print(f"stray files in '{dirChat}' that belong into '{dirContext}':")
+          for sItem in strayItems:
+            print(f"\t   - {sItem}")
+          print(f"move into {dirContext}")
+          sys.exit(-1)
 
-            sz = pthF.stat().st_size
-            dynFileSize += sz
-            filesToProcess.append({
-                "category": "code",
-                "path": pthF,
-                "lang": tp[0],
-                "size": sz
-            })
-            pthRel = pthF.relative_to(dirContext)
-            print(f"\t  {tp[0]:10} {str(pthRel):26} {sz/1024:5.1f} kB")
-      except Exception as exc:
-        stackTrace(exc)
-        print("[chat_completion] failed to collect coding files")
+        # collecting text-based files (Code + Markdown)
+        try:
+          fileTypesTextAndCode = [
+             [ "Markdown"   , "*.md"   ],
+             [ "Text"       , "*.txt"  ],
 
-      # binary documents - PDFs, Microsoft Office
-      try:
-        # these are not processed by Google AI
-        #   use markitdown switch
-        uploadAsMarkdown = [
-            [ "Microsoft Word"       , "*.docx"   , "application/vnd.openxmlformats-officedocument.wordprocessingml.document"     ],
-            [ "Microsoft Powerpoint" , "*.pptx"   , "application/vnd.openxmlformats-officedocument.presentationml.presentation"   ],
-            [ "Microsoft Excel"      , "*.xlsx"   , "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"           ],
-        ]
-        for tp in uploadAsMarkdown:
-            mdConverter = MarkItDown()
+             [ "bash"       , "*.sh"   ],
+
+             [ "CSV"        , "*.csv"  ],
+             [ "TSV"        , "*.tsv"  ],
+             [ "Json"       , "*.json" ],
+             [ "Yaml"       , "*.yaml" ],
+             [ "XML"        , "*.xml"  ],
+             [ "LSS"        , "*.lss"  ],  # limesurvey survey xml
+
+             [ "HTML"       , "*.html" ],
+             [ "JavaScript" , "*.js"   ],
+             [ "CSS"        , "*.css"  ],
+
+             [ "Python"     , "*.py"   ],
+
+
+             [ "Golang"     , "*.go"   ],
+             [ "Module"     , "*.mod"  ],
+             [ "modSum"     , "*.sum"  ],
+          ]
+          for tp in fileTypesTextAndCode:
             matchedFiles = list( dirContext.rglob(tp[1]) )
-            for pthF in matchedFiles:
-                res   = mdConverter.convert(str(pthF))
-                mdCnt = res.text_content
-                sz    = len(mdCnt.encode("utf-8"))
-                dynFileSize += sz
-                filesToProcess.append({
-                    "category": "code",
-                    "path": pthF,
-                    "lang": "Markdown",
-                    "size": sz,
-                    "content": mdCnt
-                })
-                pthRel = pthF.relative_to(dirContext)
-                print(f"\t  {tp[0]:10} {str(pthRel):26} {sz/1024:5.1f} kB (markitdown)")
+            for idx1, pthF in enumerate(matchedFiles):
+
+              # skipping output directories to prevent recursive feedback loops
+              if "extracted_blocks_" in str(pthF):
+                  print(f"\t  {tp[0]:10} skipping {pthF.relative_to(dirContext)}")
+                  continue
+              if "extracted_images" in str(pthF):
+                  print(f"\t  {tp[0]:10} skipping {pthF.relative_to(dirContext)}")
+                  continue
+
+              sz = pthF.stat().st_size
+              dynFileSize += sz
+              filesToProcess.append({
+                  "category": "code",
+                  "path": pthF,
+                  "lang": tp[0],
+                  "size": sz
+              })
+              pthRel = pthF.relative_to(dirContext)
+              print(f"\t  {tp[0]:10} {str(pthRel):26} {sz/1024:5.1f} kB")
+        except Exception as exc:
+          stackTrace(exc)
+          print("[chat_completion] failed to collect coding files")
+
+        # binary documents - PDFs, Microsoft Office
+        try:
+          # these are not processed by Google AI
+          #   use markitdown switch
+          uploadAsMarkdown = [
+              [ "Microsoft Word"       , "*.docx"   , "application/vnd.openxmlformats-officedocument.wordprocessingml.document"     ],
+              [ "Microsoft Powerpoint" , "*.pptx"   , "application/vnd.openxmlformats-officedocument.presentationml.presentation"   ],
+              [ "Microsoft Excel"      , "*.xlsx"   , "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"           ],
+          ]
+          for tp in uploadAsMarkdown:
+              mdConverter = MarkItDown()
+              matchedFiles = list( dirContext.rglob(tp[1]) )
+              for pthF in matchedFiles:
+                  res   = mdConverter.convert(str(pthF))
+                  mdCnt = res.text_content
+                  sz    = len(mdCnt.encode("utf-8"))
+                  dynFileSize += sz
+                  filesToProcess.append({
+                      "category": "code",
+                      "path": pthF,
+                      "lang": "Markdown",
+                      "size": sz,
+                      "content": mdCnt
+                  })
+                  pthRel = pthF.relative_to(dirContext)
+                  print(f"\t  {tp[0]:10} {str(pthRel):26} {sz/1024:5.1f} kB (markitdown)")
 
 
-        uploadAsBinary = [
-            [ "PDF"                  , "*.pdf"    , "application/pdf"                                                             ],
-        ]
-        for tp in uploadAsBinary:
-            matchedFiles = list( dirContext.rglob(tp[1]) )
-            for pthF in matchedFiles:
-                sz = pthF.stat().st_size
-                dynFileSize += sz
-                filesToProcess.append({
-                    "category": "context",
-                    "path": pthF,
-                    "mime": tp[2],
-                    "lang": tp[0],
-                    "size": sz
-                })
-                pthRel = pthF.relative_to(dirContext)
-                print(f"\t  {tp[0]:10} {str(pthRel):26} {sz/1024:5.1f} kB")
+          uploadAsBinary = [
+              [ "PDF"                  , "*.pdf"    , "application/pdf"                                                             ],
+          ]
+          for tp in uploadAsBinary:
+              matchedFiles = list( dirContext.rglob(tp[1]) )
+              for pthF in matchedFiles:
+                  sz = pthF.stat().st_size
+                  dynFileSize += sz
+                  filesToProcess.append({
+                      "category": "context",
+                      "path": pthF,
+                      "mime": tp[2],
+                      "lang": tp[0],
+                      "size": sz
+                  })
+                  pthRel = pthF.relative_to(dirContext)
+                  print(f"\t  {tp[0]:10} {str(pthRel):26} {sz/1024:5.1f} kB")
 
 
-      except Exception as exc:
-        stackTrace(exc)
-        print("[chat_completion] failed to collect binary files in dir context")
+        except Exception as exc:
+          stackTrace(exc)
+          print("[chat_completion] failed to collect binary files in dir context")
 
-      # collecting image files recursively
-      #   pairing [filename]-mask.png
-      try:
-        rawImgs      = []
-        siblingMasks = []
-        dirExtImgs   = dirChat / "extracted_images"
+        # collecting image files recursively
+        #   pairing [filename]-mask.png
+        try:
+          rawImgs      = []
+          siblingMasks = []
+          dirExtImgs   = dirChat / "extracted_images"
 
-        for idx1, pthImg in enumerate( dirChat.rglob("*") ):
-          if "extracted_images" in str(pthImg):
-            continue
-          if pthImg.is_file() and pthImg.suffix.lower() in [".png", ".jpg", ".jpeg"]:
-            if pthImg.stem.lower().endswith("-mask"):
-              if pthImg.suffix.lower() != ".png":
-                print(f"[chat_completion] mask '{pthImg.name}' must be lossless .png, not {pthImg.suffix}.")
+          for idx1, pthImg in enumerate( dirChat.rglob("*") ):
+            if "extracted_images" in str(pthImg):
+              continue
+            if pthImg.is_file() and pthImg.suffix.lower() in [".png", ".jpg", ".jpeg"]:
+              if pthImg.stem.lower().endswith("-mask"):
+                if pthImg.suffix.lower() != ".png":
+                  print(f"[chat_completion] mask '{pthImg.name}' must be lossless .png, not {pthImg.suffix}.")
+                  sys.exit(-1)
+                siblingMasks.append(pthImg)
+              else:
+                rawImgs.append(pthImg)
+
+          matchedSiblingMasks = set()
+          cntMasks            = 0
+          maskDilationPx      = 0  # prepared dilation parameter
+
+          for idx1, pthImg in enumerate(rawImgs):
+            sz       = pthImg.stat().st_size
+            mimeType = "image/png" if pthImg.suffix.lower() == ".png" else "image/jpeg"
+
+            # resolving mask from sibling path first, falling back to extracted_images
+            pthMaskSib = pthImg.parent / f"{pthImg.stem}-mask.png"
+            pthMaskExt = dirExtImgs    / f"{pthImg.stem}-mask.png"
+            pthMask    = None
+            if pthMaskSib.exists():
+              pthMask = pthMaskSib
+              matchedSiblingMasks.add(pthMaskSib.resolve())
+            elif pthMaskExt.exists():
+              pthMask = pthMaskExt
+
+            refType = None
+            if pthMask is not None:
+              cntMasks += 1
+              hasMask   = True
+              if cntMasks > 1:
+                print("[chat_completion] api allows at most 1 MASK / BASE_IMAGE pair per turn.")
                 sys.exit(-1)
-              siblingMasks.append(pthImg)
-            else:
-              rawImgs.append(pthImg)
+              refType = "BASE_IMAGE"
 
-        matchedSiblingMasks = set()
-        cntMasks            = 0
-        maskDilationPx      = 0  # prepared dilation parameter
-
-        for idx1, pthImg in enumerate(rawImgs):
-          sz       = pthImg.stat().st_size
-          mimeType = "image/png" if pthImg.suffix.lower() == ".png" else "image/jpeg"
-
-          # resolving mask from sibling path first, falling back to extracted_images
-          pthMaskSib = pthImg.parent / f"{pthImg.stem}-mask.png"
-          pthMaskExt = dirExtImgs    / f"{pthImg.stem}-mask.png"
-          pthMask    = None
-          if pthMaskSib.exists():
-            pthMask = pthMaskSib
-            matchedSiblingMasks.add(pthMaskSib.resolve())
-          elif pthMaskExt.exists():
-            pthMask = pthMaskExt
-
-          refType = None
-          if pthMask is not None:
-            cntMasks += 1
-            hasMask   = True
-            if cntMasks > 1:
-              print("[chat_completion] api allows at most 1 MASK / BASE_IMAGE pair per turn.")
-              sys.exit(-1)
-            refType = "BASE_IMAGE"
-
-          dynFileSize += sz
-          cntInpImgs  += 1
-          filesToProcess.append({
-              "category": "image",
-              "path": pthImg,
-              "mime": mimeType,
-              "size": sz,
-              "refType": refType,
-          })
-          pthImgRel = pthImg.relative_to(dirChat)
-          tagInfo   = f" [{refType}]" if refType else ""
-          print(f"\t  {mimeType:12} {str(pthImgRel):24} {sz/1024:5.1f} kB{tagInfo}")
-
-          if pthMask is not None:
-            maskBts, maskMode = prepareMaskPng(pthMask, pthImg, dilationPx=maskDilationPx)
-            szMask            = len(maskBts)
-            dynFileSize      += szMask
-            cntInpImgs       += 1
+            dynFileSize += sz
+            cntInpImgs  += 1
             filesToProcess.append({
                 "category": "image",
-                "path": pthMask,
-                "mime": "image/png",
-                "size": szMask,
-                "bytes": maskBts,
-                "refType": "MASK",
+                "path": pthImg,
+                "mime": mimeType,
+                "size": sz,
+                "refType": refType,
             })
-            pthMaskRel = pthMask.relative_to(dirChat)
-            print(f"\t  {'image/png':12} {str(pthMaskRel):24} {szMask/1024:5.1f} kB [MASK {maskMode}, dil={maskDilationPx}]")
+            pthImgRel = pthImg.relative_to(dirChat)
+            tagInfo   = f" [{refType}]" if refType else ""
+            print(f"\t  {mimeType:12} {str(pthImgRel):24} {sz/1024:5.1f} kB{tagInfo}")
 
-        # orphaned sibling masks without matching base image
-        for idx1, pthOrph in enumerate(siblingMasks):
-          if pthOrph.resolve() not in matchedSiblingMasks:
-            print(f"[chat_completion] orphaned mask '{pthOrph.relative_to(dirChat)}' has no matching base image.")
+            if pthMask is not None:
+              maskBts, maskMode = prepareMaskPng(pthMask, pthImg, dilationPx=maskDilationPx)
+              szMask            = len(maskBts)
+              dynFileSize      += szMask
+              cntInpImgs       += 1
+              filesToProcess.append({
+                  "category": "image",
+                  "path": pthMask,
+                  "mime": "image/png",
+                  "size": szMask,
+                  "bytes": maskBts,
+                  "refType": "MASK",
+              })
+              pthMaskRel = pthMask.relative_to(dirChat)
+              print(f"\t  {'image/png':12} {str(pthMaskRel):24} {szMask/1024:5.1f} kB [MASK {maskMode}, dil={maskDilationPx}]")
+
+          # orphaned sibling masks without matching base image
+          for idx1, pthOrph in enumerate(siblingMasks):
+            if pthOrph.resolve() not in matchedSiblingMasks:
+              print(f"[chat_completion] orphaned mask '{pthOrph.relative_to(dirChat)}' has no matching base image.")
+              sys.exit(-1)
+
+
+          # enforcing 2k resolution cap masks
+          if hasMask and exceeding2k(imgSize):
+            print(f"[chat_completion] image_size '{imgSize}' exceeds 2K cap for binary mask edits.")
             sys.exit(-1)
 
 
-        # enforcing 2k resolution cap masks
-        if hasMask and exceeding2k(imgSize):
-          print(f"[chat_completion] image_size '{imgSize}' exceeds 2K cap for binary mask edits.")
-          sys.exit(-1)
-
-
-      except SystemExit:
-        raise
-      except Exception as exc:
-        stackTrace(exc)
-        print("[chat_completion] failed to collect image files")
+        except SystemExit:
+          raise
+        except Exception as exc:
+          stackTrace(exc)
+          print("[chat_completion] failed to collect image files")
 
 
 
-      print(f"\tadding {len(filesToProcess):2} files context, code, images - {dynFileSize/1024:5.1f} kB" )
-      # half a megabyte
-      if dynFileSize > maxUploadKb * 1024:
-          print(f"[chat_completion] total filesize {dynFileSize/1024:5.1f} kB exceeds {maxUploadKb} kB limit. Exiting.")
-          sys.exit(-1)
+        print(f"\tadding {len(filesToProcess):2} files context, code, images - {dynFileSize/1024:5.1f} kB" )
+        # half a megabyte
+        if dynFileSize > maxUploadKb * 1024:
+            print(f"[chat_completion] total filesize {dynFileSize/1024:5.1f} kB exceeds {maxUploadKb} kB limit. Exiting.")
+            sys.exit(-1)
 
 
-      # processing collected files in a single pass
-      try:
-        for idx1, fObj in enumerate(filesToProcess):
-          pthF = fObj["path"]
-          cat  = fObj["category"]
-          sz   = fObj["size"]
-          lg   = fObj.get('lang', '')
+        if isNanoBanana:
+          # building interactions api input payload for turn 1
+          nbInput = buildNbInput(txt, filesToProcess, dirChat)
+        else:
+          # processing collected files in a single pass
+          try:
+            for idx1, fObj in enumerate(filesToProcess):
+              pthF = fObj["path"]
+              cat  = fObj["category"]
+              sz   = fObj["size"]
+              lg   = fObj.get('lang', '')
 
 
-          if cat == "code":
-            if "content" in fObj:
-              fileCnt = fObj["content"]
-            else:
-              fileCnt = pthF.read_text(encoding="utf-8")
-            pthRel  = pthF.relative_to(dirChat)
-            prts.append(
-              types.Part.from_text(
-                  text=f"File `{pthRel}`:\n```{lg} \n{fileCnt}\n```\n"
-              )
-            )
-            # print(f"\t{lg:10} {str(pthRel):20} ({sz:8} bytes)")
-
-          elif cat == "context":
-            pthRel = pthF.relative_to(dirChat)
-            bts    = pthF.read_bytes()
-            prts.append(
-                types.Part.from_bytes(
-                    data=bts,
-                    mime_type=fObj["mime"],
+              if cat == "code":
+                if "content" in fObj:
+                  fileCnt = fObj["content"]
+                else:
+                  fileCnt = pthF.read_text(encoding="utf-8")
+                pthRel  = pthF.relative_to(dirChat)
+                prts.append(
+                  types.Part.from_text(
+                      text=f"File `{pthRel}`:\n```{lg} \n{fileCnt}\n```\n"
+                  )
                 )
-            )
-            # print(f"\t        {str(pthRel):20} ({sz:8} bytes)")
+                # print(f"\t{lg:10} {str(pthRel):20} ({sz:8} bytes)")
 
-          elif cat == "image":
-            bts     = fObj["bytes"] if "bytes" in fObj else pthF.read_bytes()
-            refType = fObj.get("refType")
-            if refType == "BASE_IMAGE":
-              prts.append(
-                  types.Part(
-                      inline_data=types.Blob(
+              elif cat == "context":
+                pthRel = pthF.relative_to(dirChat)
+                bts    = pthF.read_bytes()
+                prts.append(
+                    types.Part.from_bytes(
+                        data=bts,
+                        mime_type=fObj["mime"],
+                    )
+                )
+                # print(f"\t        {str(pthRel):20} ({sz:8} bytes)")
+
+              elif cat == "image":
+                bts     = fObj["bytes"] if "bytes" in fObj else pthF.read_bytes()
+                refType = fObj.get("refType")
+                if refType == "BASE_IMAGE":
+                  prts.append(
+                      types.Part(
+                          inline_data=types.Blob(
+                              data=bts,
+                              mime_type=fObj["mime"],
+                          ),
+                          image_metadata=types.ImageMetadata(
+                              reference_type=types.ImageReferenceType.BASE_IMAGE,
+                          ),
+                      )
+                  )
+                elif refType == "MASK":
+                  prts.append(
+                      types.Part(
+                          inline_data=types.Blob(
+                              data=bts,
+                              mime_type=fObj["mime"],
+                          ),
+                          image_metadata=types.ImageMetadata(
+                              reference_type=types.ImageReferenceType.MASK,
+                          ),
+                      )
+                  )
+                else:
+                  prts.append(
+                      types.Part.from_bytes(
                           data=bts,
                           mime_type=fObj["mime"],
-                      ),
-                      image_metadata=types.ImageMetadata(
-                          reference_type=types.ImageReferenceType.BASE_IMAGE,
-                      ),
+                      )
                   )
-              )
-            elif refType == "MASK":
-              prts.append(
-                  types.Part(
-                      inline_data=types.Blob(
-                          data=bts,
-                          mime_type=fObj["mime"],
-                      ),
-                      image_metadata=types.ImageMetadata(
-                          reference_type=types.ImageReferenceType.MASK,
-                      ),
-                  )
-              )
-            else:
-              prts.append(
-                  types.Part.from_bytes(
-                      data=bts,
-                      mime_type=fObj["mime"],
-                  )
-              )
-            # print(f"\timage: {pthF.name:20} ({sz:8} bytes)")
-      except Exception as exc:
-        stackTrace(exc)
-        print("[chat_completion] failed to append files to parts")
+                # print(f"\timage: {pthF.name:20} ({sz:8} bytes)")
+          except Exception as exc:
+            stackTrace(exc)
+            print("[chat_completion] failed to append files to parts")
 
 
-    # assigning role based on sequence index
-    # using "model" instead of "assistant" to comply with Gemini SDK validation rules
-    role = "user"
-    if idx % 2 == 1:
-       role = "model"
+    if not isNanoBanana:
+      # assigning role based on sequence index
+      # using "model" instead of "assistant" to comply with Gemini SDK validation rules
+      role = "user"
+      if idx % 2 == 1:
+         role = "model"
 
-    el =  types.Content(
-      role=role,
-      parts=prts
-    )
+      el =  types.Content(
+        role=role,
+        parts=prts
+      )
 
-    cnts.append(el)
+      cnts.append(el)
 
-    print(f"\tmessages from this chat                 {cntsSize/1024:5.1f} kB")
+      print(f"\tmessages from this chat                 {cntsSize/1024:5.1f} kB")
 
-    if compactedBytes > 0:
-        print(f"\tstripped old code blocks                -{compactedBytes/1024:5.1f} kB saved")
+      if compactedBytes > 0:
+          print(f"\tstripped old code blocks                -{compactedBytes/1024:5.1f} kB saved")
 
-    # create next request markdown and open in editor
-    if (len(cnts)%2) == 0:
-      createNewReq(dirChat, nextReq)
+      # create next request markdown and open in editor
+      if (len(cnts)%2) == 0:
+        createNewReq(dirChat, nextReq)
 
 
 
@@ -820,32 +860,54 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
   )
 
 
+  # interactions api parameters for nano banana branch
+  nbSysInstr       = None
+  nbSafetySettings = None
+  nbTools          = None
+  nbGenCfg         = None
+  nbRspFmt         = None
+  imgDbg           = False
+
   if isNanoBanana:
+    if len(nbInput) == 0:
+        print("[chat_completion] empty nano banana input; req file has no text or images.")
+        sys.exit(-1)
 
     # enforcing png output when transparent background is requested
     if imgBackground == "TRANSPARENT" and imgOutMime != "image/png":
         print("\t[warn] transparent background requires image/png; overriding output_mime_type")
         imgOutMime = "image/png"
 
-    imgCfgArgs = {
-        "image_size":       imgSize,
-        "output_mime_type": imgOutMime,
-        "background":       imgBackground,
-    }
-
-    # omitting aspect_ratio when unset or when custom WIDTHxHEIGHT is specified
-    if imgAspectRatio and ("x" not in str(imgSize).lower()):
-        imgCfgArgs["aspect_ratio"] = imgAspectRatio
-
-    # enabling layered svg task only when explicitly configured
-    if imgSvgLayering:
-        if hasMask:
-            print("[chat_completion] binary mask editing cannot be combined with image_svg_layering.")
-            sys.exit(-1)
-        imgCfgArgs["task"] = "SVG_LAYERING"
+    # building interactions api lowercase safety_settings
+    nbSafetySettings = [
+        {
+            "type":      "hate_speech",
+            "threshold": "block_none",
+        },
+        {
+            "type":      "dangerous_content",
+            "threshold": "block_none",
+        },
+        {
+            "type":      "sexually_explicit",
+            "threshold": "block_none",
+        },
+        {
+            "type":      "harassment",
+            "threshold": "block_none",
+        },
+    ]
 
     # disabling tools for svg layering because api rejects grounding with SVG_LAYERING
-    nbTools = None if imgSvgLayering else tools
+    if not imgSvgLayering:
+        if useGrounding:
+            if nbTools is None:
+                nbTools = []
+            nbTools.append({"type": "google_search"})
+        if useUrlContext:
+            if nbTools is None:
+                nbTools = []
+            nbTools.append({"type": "url_context"})
 
     # omitting system_instruction because api rejects it on binary mask edits
     nbSysInstr = cntSysPrompt
@@ -853,35 +915,49 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
         print("\t[info] omitting system_instruction for binary mask edit")
         nbSysInstr = None
 
-    cfg = types.GenerateContentConfig(
+    # enabling thinking_summaries (interactions api equivalent of include_thoughts)
+    nbGenCfg = {
+        "max_output_tokens":  65536,
+        "thinking_level":     str(thinkingLvl).lower(),
+        "thinking_summaries": "auto",
+    }
 
-      # omitting temperature, top_p, top_k
+    nbImgFmt = {
+        "type":       "image",
+        "image_size": imgSize,
+        "mime_type":  imgOutMime,
+        "background": str(imgBackground).lower(),
+    }
 
-      system_instruction = nbSysInstr,
+    # omitting aspect_ratio when unset or when custom WIDTHxHEIGHT is specified
+    if imgAspectRatio and ("x" not in str(imgSize).lower()):
+        nbImgFmt["aspect_ratio"] = imgAspectRatio
 
-      safety_settings = noCensorship,
+    # enabling layered svg task only when explicitly configured
+    if imgSvgLayering:
+        if hasMask:
+            print("[chat_completion] binary mask editing cannot be combined with image_svg_layering.")
+            sys.exit(-1)
+        if prevInteractionId is not None:
+            print("[chat_completion] image_svg_layering is single-turn only and cannot chain previous_interaction_id.")
+            sys.exit(-1)
+        nbGenCfg["image_config"] = {"task": "svg_layering"}
 
-      max_output_tokens = 65536,
+    nbRspFmt = nbImgFmt
 
-      # preventing falling back to text explanations
-      response_modalities = ["IMAGE"],
-
-      tools = nbTools,
-
-      thinking_config=types.ThinkingConfig(
-          thinking_level=thinkingLvl,
-      ),
-
-      image_config=types.ImageConfig(**imgCfgArgs),
-    )
     # if image generation fails:
     imgDbg = False
     if imgDbg:
-      cfg.response_modalities = ["TEXT", "IMAGE"]
-      prt = types.Part.from_text(
-          text= """Include a short comment before the image explaining your reasoning or any issues you had with this request."""
+      nbRspFmt = [
+          {"type": "text"},
+          nbImgFmt,
+      ]
+      nbInput.append(
+          {
+              "type": "text",
+              "text": """Include a short comment before the image explaining your reasoning or any issues you had with this request.""",
+          }
       )
-      prts.append(prt)
 
 
 
@@ -895,159 +971,308 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
   lastFinishMsg  = None
   lastSafetyRtgs = None
   thoughtBuf     = []
+  savedImgRels   = []
+  nbTextBuf      = []
+  groundingUrls  = []
 
   # ensuring unified output directory for generated images exists
   imgDir = dirChat / "extracted_images"
 
   try:
 
-    # split history
-    history = cnts[:-1]
-    latest_message_parts = cnts[-1].parts
+    if isNanoBanana:
 
+      tApi = time.perf_counter()
+      turnLbl = "turn 2+ (chained)" if prevInteractionId else "turn 1"
+      print(f"\t[timing] sending interactions.create ({turnLbl}) to {mdl} (prep {tApi - t0:.2f}s)...")
 
-    # logging ttft and generation latency
-    tApi     = time.perf_counter()
-    gotChunk = False
-    gotOut   = False
-    print(f"\t[timing] sending stream request to {mdl} (prep {tApi - t0:.2f}s)...")
+      # assembling per-turn interactions.create kwargs (config not persisted server-side across turns)
+      reqKwargs = {
+          "model":             mdl,
+          "input":             nbInput,
+          "safety_settings":   nbSafetySettings,
+          "generation_config": nbGenCfg,
+          "response_format":   nbRspFmt,
+      }
+      if nbSysInstr is not None:
+          reqKwargs["system_instruction"] = nbSysInstr
+      if nbTools is not None:
+          reqKwargs["tools"] = nbTools
+      if prevInteractionId is not None:
+          reqKwargs["previous_interaction_id"] = prevInteractionId
 
-    chat = client.chats.create(
-        model=mdl,
-        config=cfg,
-        history=history
-    )
+      interaction   = client.interactions.create(**reqKwargs)
+      interactionId = getattr(interaction, "id", None)
+      usg           = getattr(interaction, "usage", None)
 
-    usg = None # usage stats
+      print(f"\t[nano_banana] interaction_id={interactionId} | status={getattr(interaction, 'status', None)}")
 
-    # latest message - stream through chat session
-    for chunk in chat.send_message_stream(latest_message_parts):
+      steps = getattr(interaction, "steps", None) or []
+      for idx1, step in enumerate(steps):
+          stepType = getattr(step, "type", "")
 
-      if not gotChunk:
-          gotChunk = True
-          # same as first output token
-          # print(f"\t[timing] first stream chunk: {time.perf_counter() - tApi:.2f}s")
+          # collecting thought summaries from reasoning steps
+          if stepType == "thought":
+              summaries = getattr(step, "summary", None) or []
+              for idx2, blk in enumerate(summaries):
+                  if getattr(blk, "type", "") == "text" and getattr(blk, "text", None):
+                      thoughtBuf.append(blk.text)
 
-      if hasattr(chunk, "usage_metadata") and chunk.usage_metadata:
-          usg = chunk.usage_metadata
+          # extracting generated images, optional text, and url citations
+          elif stepType == "model_output":
+              contents = getattr(step, "content", None) or []
+              for idx2, blk in enumerate(contents):
+                  blkType = getattr(blk, "type", "")
 
-      # capturing prompt-level censorship metadata
-      pFb = getattr(chunk, "prompt_feedback", None)
-      if pFb and (getattr(pFb, "block_reason", None) or getattr(pFb, "safety_ratings", None)):
-          lastPromptFb = pFb
+                  if blkType == "image":
+                      rawData = getattr(blk, "data", None)
+                      rawUri  = getattr(blk, "uri",  None)
+                      blkMime = getattr(blk, "mime_type", None) or imgOutMime
+                      imgBts  = None
+                      if rawData:
+                          imgBts = rawData if isinstance(rawData, bytes) else base64.b64decode(rawData)
+                      elif rawUri:
+                          try:
+                              imgBts = client.files.download(name=rawUri)
+                          except Exception as exc:
+                              stackTrace(exc)
+                              print(f"[chat_completion] failed to download interaction image {rawUri}")
 
-      # capturing candidate finish reason and censorship safety ratings before empty-parts check
-      if chunk.candidates:
-          cand0 = chunk.candidates[0]
-          fRsn  = getattr(cand0, "finish_reason",  None)
-          fMsg  = getattr(cand0, "finish_message", None)
-          sRtgs = getattr(cand0, "safety_ratings", None)
-          if fRsn:
-              lastFinishRsn = fRsn
-          if fMsg:
-              lastFinishMsg = fMsg
-          if sRtgs:
-              lastSafetyRtgs = sRtgs
+                      if imgBts:
+                          imgDir.mkdir(parents=True, exist_ok=True)
+                          ext  = extFromMime(blkMime)
+                          core = f"output_{imgIdx:02}_{str(imgSize).lower()}"
+                          cntr = 0
+                          while True:
+                              outPth = imgDir / f"{core}_{cntr:02}{ext}"
+                              if outPth.exists():
+                                  cntr += 1
+                              else:
+                                  break
+                          outPth.write_bytes(imgBts)
+                          dimStr = getImgDim(imgBts)
+                          outImgDims.append(dimStr)
+                          savedImgRels.append((outPth.relative_to(dirChat), dimStr, blkMime))
+                          print(f"\nimage saved: {outPth}")
+                          imgIdx += 1
 
-      # print out censorship
-      if not chunk.candidates or not chunk.candidates[0].content or not chunk.candidates[0].content.parts:
-          fRsnStr = str(lastFinishRsn or "")
-          if fRsnStr and "STOP" not in fRsnStr:
-              print(f"\n[warn] empty chunk | finish_reason={lastFinishRsn} | finish_message={lastFinishMsg}")
-          elif lastPromptFb and getattr(lastPromptFb, "block_reason", None):
-              print(f"\n[warn] empty chunk | prompt_block_reason={lastPromptFb.block_reason}")
-          else:
-              print("not chunk.candidates, chunk.candidates[0].content, chunk.candidates[0].content.parts")
-          continue
+                  elif blkType == "text":
+                      blkTxt = getattr(blk, "text", None) or ""
+                      if blkTxt:
+                          if not imgDbg:
+                              print(f"\n[ERROR] API returned text instead of image: {blkTxt}")
+                          nbTextBuf.append(blkTxt)
+                      anns = getattr(blk, "annotations", None) or []
+                      for idx3, ann in enumerate(anns):
+                          annUrl = getattr(ann, "url", None) or getattr(ann, "uri", None)
+                          if annUrl and annUrl not in groundingUrls:
+                              groundingUrls.append(annUrl)
 
+                  else:
+                      print(f"\n[debug] unhandled interaction content block type={blkType}")
 
-      # text extraction
-      for idx1, part in enumerate(chunk.candidates[0].content.parts):
-          # skipping intermediate thought parts to prevent saving draft images as final output
-          if getattr(part, "thought", False):
-              if hasattr(part, "text") and part.text:
-                  thoughtBuf.append(part.text)
-              continue
+          # collecting grounding urls from server-side search and url context steps
+          elif stepType in ["google_search_result", "url_context_result"]:
+              resList = getattr(step, "result", None) or getattr(step, "results", None) or []
+              if not isinstance(resList, list):
+                  resList = [resList]
+              for idx2, resItem in enumerate(resList):
+                  resUrl = getattr(resItem, "url", None) or getattr(resItem, "uri", None) or getattr(resItem, "retrieved_url", None)
+                  if resUrl and resUrl not in groundingUrls:
+                      groundingUrls.append(resUrl)
 
-          # extracting text directly from the part avoids the SDK warning triggered by chunk.text
-          if   hasattr(part, "text") and part.text:
-              if not gotOut:
-                  gotOut = True
-                  # logging first visible output token
-                  print(f"\t[timing] first output token (ttft): {time.perf_counter() - tApi:.2f}s")
-              # flag unexpected text responses during image generation tasks
-              if isNanoBanana:
-                  print(f"\n[ERROR] API returned text instead of image: {part.text}")
-              rsp += part.text
-              print(part.text, end="")
-
-
-
-          # legacy inline_data where bytes are embedded directly
-          elif hasattr(part, "inline_data") and part.inline_data and part.inline_data.data:
+      # falling back to output_image convenience property if steps yielded no image blocks
+      if imgIdx == 0:
+          outImgObj = getattr(interaction, "output_image", None)
+          if outImgObj and getattr(outImgObj, "data", None):
+              rawData = outImgObj.data
+              imgBts  = rawData if isinstance(rawData, bytes) else base64.b64decode(rawData)
+              blkMime = getattr(outImgObj, "mime_type", None) or imgOutMime
               imgDir.mkdir(parents=True, exist_ok=True)
-              ext  = extFromMime(part.inline_data.mime_type)
-              core = f"output_{imgIdx:02}_{str(imgSize).lower()}" if isNanoBanana else f"output_{imgIdx:02}_{int(modelTemp*100):03}degr"
+              ext  = extFromMime(blkMime)
+              core = f"output_{imgIdx:02}_{str(imgSize).lower()}"
               cntr = 0
               while True:
                   outPth = imgDir / f"{core}_{cntr:02}{ext}"
                   if outPth.exists():
-                    cntr += 1
+                      cntr += 1
                   else:
-                    break
-              outPth.write_bytes(part.inline_data.data)
-              outImgDims.append(getImgDim(part.inline_data.data))
+                      break
+              outPth.write_bytes(imgBts)
+              dimStr = getImgDim(imgBts)
+              outImgDims.append(dimStr)
+              savedImgRels.append((outPth.relative_to(dirChat), dimStr, blkMime))
               print(f"\nimage saved: {outPth}")
               imgIdx += 1
 
+      print(f"\n\t[timing] interaction finished: {time.perf_counter() - tApi:.2f}s (total genCC: {time.perf_counter() - t0:.2f}s)")
+
+      billing(usg, mdl, cntInpImgs, outImgDims)
+
+      # writing structured local receipt with yaml frontmatter for rsp-0x.md
+      if interactionId:
+          rsp = formatNbRspMd(
+              interactionId,
+              mdl,
+              imgSize,
+              imgAspectRatio,
+              thinkingLvl,
+              savedImgRels,
+              nbTextBuf,
+              thoughtBuf,
+              usg,
+              groundingUrls,
+          )
+
+    else:
+
+      # split history
+      history = cnts[:-1]
+      latest_message_parts = cnts[-1].parts
 
 
-          # handling new file_data - images as files in the response
-          elif hasattr(part, "file_data") and part.file_data and part.file_data.file_uri:
-              imgDir.mkdir(parents=True, exist_ok=True)
-              ext  = extFromMime(getattr(part.file_data, "mime_type", None))
-              core = f"output_{imgIdx:02}_{str(imgSize).lower()}" if isNanoBanana else f"output_{imgIdx:02}_{int(modelTemp*100):03}degr"
-              cntr = 0
-              while True:
-                  outPth = imgDir / f"{core}_{cntr:02}{ext}"
-                  if outPth.exists():
-                    cntr += 1
-                  else:
-                    break
-              try:
-                  # download bytes using file_uri provided by API
-                  fileBytes = client.files.download(name=part.file_data.file_uri)
-                  outPth.write_bytes(fileBytes)
-                  outImgDims.append(getImgDim(fileBytes))
-                  print(f"\nimage saved from file_data: {outPth}")
-                  imgIdx += 1
-              except Exception as exc:
-                  stackTrace(exc)
-                  print(f"[chat_completion] failed to download file_data {part.file_data.file_uri}")
+      # logging ttft and generation latency
+      tApi     = time.perf_counter()
+      gotChunk = False
+      gotOut   = False
+      print(f"\t[timing] sending stream request to {mdl} (prep {tApi - t0:.2f}s)...")
+
+      chat = client.chats.create(
+          model=mdl,
+          config=cfg,
+          history=history
+      )
+
+      usg = None # usage stats
+
+      # latest message - stream through chat session
+      for chunk in chat.send_message_stream(latest_message_parts):
+
+        if not gotChunk:
+            gotChunk = True
+            # same as first output token
+            # print(f"\t[timing] first stream chunk: {time.perf_counter() - tApi:.2f}s")
+
+        if hasattr(chunk, "usage_metadata") and chunk.usage_metadata:
+            usg = chunk.usage_metadata
+
+        # capturing prompt-level censorship metadata
+        pFb = getattr(chunk, "prompt_feedback", None)
+        if pFb and (getattr(pFb, "block_reason", None) or getattr(pFb, "safety_ratings", None)):
+            lastPromptFb = pFb
+
+        # capturing candidate finish reason and censorship safety ratings before empty-parts check
+        if chunk.candidates:
+            cand0 = chunk.candidates[0]
+            fRsn  = getattr(cand0, "finish_reason",  None)
+            fMsg  = getattr(cand0, "finish_message", None)
+            sRtgs = getattr(cand0, "safety_ratings", None)
+            if fRsn:
+                lastFinishRsn = fRsn
+            if fMsg:
+                lastFinishMsg = fMsg
+            if sRtgs:
+                lastSafetyRtgs = sRtgs
+
+        # print out censorship
+        if not chunk.candidates or not chunk.candidates[0].content or not chunk.candidates[0].content.parts:
+            fRsnStr = str(lastFinishRsn or "")
+            if fRsnStr and "STOP" not in fRsnStr:
+                print(f"\n[warn] empty chunk | finish_reason={lastFinishRsn} | finish_message={lastFinishMsg}")
+            elif lastPromptFb and getattr(lastPromptFb, "block_reason", None):
+                print(f"\n[warn] empty chunk | prompt_block_reason={lastPromptFb.block_reason}")
+            else:
+                print("not chunk.candidates, chunk.candidates[0].content, chunk.candidates[0].content.parts")
+            continue
 
 
-          # debug unhandled parts to catch future API changes
-          elif not hasattr(part, "text") or not part.text:
-              print(f"\n[debug] unhandled part")
-              part.thought_signature = None
-              print(f"{part}")
+        # text extraction
+        for idx1, part in enumerate(chunk.candidates[0].content.parts):
+            # skipping intermediate thought parts to prevent saving draft images as final output
+            if getattr(part, "thought", False):
+                if hasattr(part, "text") and part.text:
+                    thoughtBuf.append(part.text)
+                continue
+
+            # extracting text directly from the part avoids the SDK warning triggered by chunk.text
+            if   hasattr(part, "text") and part.text:
+                if not gotOut:
+                    gotOut = True
+                    # logging first visible output token
+                    print(f"\t[timing] first output token (ttft): {time.perf_counter() - tApi:.2f}s")
+                # flag unexpected text responses during image generation tasks
+                if isNanoBanana:
+                    print(f"\n[ERROR] API returned text instead of image: {part.text}")
+                rsp += part.text
+                print(part.text, end="")
 
 
-      # extracting grounding metadata
-      if hasattr(chunk.candidates[0], "grounding_metadata") and chunk.candidates[0].grounding_metadata:
-          meta = chunk.candidates[0].grounding_metadata
-          if hasattr(meta, "grounding_chunks") and meta.grounding_chunks:
-            print("\nfound grounding sources")
-            rsp += "\n\n## Grounding Sources\n"
-            for idx1, gChunk in enumerate(meta.grounding_chunks):
-              if hasattr(gChunk, "web") and gChunk.web and hasattr(gChunk.web, "uri"):
-                rsp += f"\t{idx1}: {gChunk.web.uri}\n"
+
+            # legacy inline_data where bytes are embedded directly
+            elif hasattr(part, "inline_data") and part.inline_data and part.inline_data.data:
+                imgDir.mkdir(parents=True, exist_ok=True)
+                ext  = extFromMime(part.inline_data.mime_type)
+                core = f"output_{imgIdx:02}_{str(imgSize).lower()}" if isNanoBanana else f"output_{imgIdx:02}_{int(modelTemp*100):03}degr"
+                cntr = 0
+                while True:
+                    outPth = imgDir / f"{core}_{cntr:02}{ext}"
+                    if outPth.exists():
+                      cntr += 1
+                    else:
+                      break
+                outPth.write_bytes(part.inline_data.data)
+                outImgDims.append(getImgDim(part.inline_data.data))
+                print(f"\nimage saved: {outPth}")
+                imgIdx += 1
 
 
-    print(f"\n\t[timing] stream finished: {time.perf_counter() - tApi:.2f}s (total genCC: {time.perf_counter() - t0:.2f}s)")
 
-    billing(usg, mdl, cntInpImgs, outImgDims)
-    # print(final_usage)  #  raw object
+            # handling new file_data - images as files in the response
+            elif hasattr(part, "file_data") and part.file_data and part.file_data.file_uri:
+                imgDir.mkdir(parents=True, exist_ok=True)
+                ext  = extFromMime(getattr(part.file_data, "mime_type", None))
+                core = f"output_{imgIdx:02}_{str(imgSize).lower()}" if isNanoBanana else f"output_{imgIdx:02}_{int(modelTemp*100):03}degr"
+                cntr = 0
+                while True:
+                    outPth = imgDir / f"{core}_{cntr:02}{ext}"
+                    if outPth.exists():
+                      cntr += 1
+                    else:
+                      break
+                try:
+                    # download bytes using file_uri provided by API
+                    fileBytes = client.files.download(name=part.file_data.file_uri)
+                    outPth.write_bytes(fileBytes)
+                    outImgDims.append(getImgDim(fileBytes))
+                    print(f"\nimage saved from file_data: {outPth}")
+                    imgIdx += 1
+                except Exception as exc:
+                    stackTrace(exc)
+                    print(f"[chat_completion] failed to download file_data {part.file_data.file_uri}")
+
+
+            # debug unhandled parts to catch future API changes
+            elif not hasattr(part, "text") or not part.text:
+                print(f"\n[debug] unhandled part")
+                part.thought_signature = None
+                print(f"{part}")
+
+
+        # extracting grounding metadata
+        if hasattr(chunk.candidates[0], "grounding_metadata") and chunk.candidates[0].grounding_metadata:
+            meta = chunk.candidates[0].grounding_metadata
+            if hasattr(meta, "grounding_chunks") and meta.grounding_chunks:
+              print("\nfound grounding sources")
+              rsp += "\n\n## Grounding Sources\n"
+              for idx1, gChunk in enumerate(meta.grounding_chunks):
+                if hasattr(gChunk, "web") and gChunk.web and hasattr(gChunk.web, "uri"):
+                  rsp += f"\t{idx1}: {gChunk.web.uri}\n"
+
+
+      print(f"\n\t[timing] stream finished: {time.perf_counter() - tApi:.2f}s (total genCC: {time.perf_counter() - t0:.2f}s)")
+
+      billing(usg, mdl, cntInpImgs, outImgDims)
+      # print(final_usage)  #  raw object
 
 
   except errors.APIError as exc:
@@ -1055,6 +1280,11 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
       print(f"Code: {exc.code} | Message: {exc.message}")
       if exc.details:
           print(f"Details: {exc.details}")
+      # failing explicitly on expired server-side interaction state
+      if isNanoBanana and prevInteractionId is not None and exc.code == 404:
+          print(f"\n[ERROR] previous_interaction_id '{prevInteractionId}' expired or not found (HTTP 404).")
+          print("Vertex AI retains interaction state for 7 days. Start a fresh chat directory, optionally seeding Turn 1 with the latest image from extracted_images/.")
+          sys.exit(-1)
       rsp = f"Error: API Request Failed. Code {exc.code}"
   except httpx.RequestError as exc:
       print(f"\nchat_completion NETWORK ERROR")
