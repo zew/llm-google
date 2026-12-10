@@ -35,7 +35,7 @@ print(f"imports2 {time.perf_counter() - tImports:.1f}s")
 def billing(usg, mdl, cntInpImgs=0, outImgDims=None):
 
     # defining standard per-million token rates without promotional discounts
-    modelPricing = {
+    prices = {
         "gemini-4-hydrogen": [
             [ "prompt_token_count",       1.50, "prompt / input"  ],
             [ "thoughts_token_count",     7.50, "thinking"        ],
@@ -80,7 +80,8 @@ def billing(usg, mdl, cntInpImgs=0, outImgDims=None):
         return
 
     # falling back to default pro pricing when model is unmapped
-    cfgMdl = modelPricing.get(mdl, modelPricing["gemini-3.1-pro-preview"])
+    cfgMdl = prices.get(mdl, list(prices)[1] )
+
 
     print(f"\t {' ':24} Tokens     Cost")
 
@@ -237,11 +238,11 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
   print(f"\t  thinkingLvl        {thinkingLvl}")
   print(f"\t  maxUploadKb        {maxUploadKb} kB")
   if isNanoBanana:
-      print(f"\t  image_size         {imgSize}")
-      print(f"\t  image_aspect_ratio {imgAspectRatio}")
-      print(f"\t  image_background   {imgBackground}")
-      print(f"\t  image_svg_layering {imgSvgLayering}")
-      print(f"\t  image_output_mime  {imgOutMime}")
+      print(f"\t  img_size         {imgSize}")
+      print(f"\t  img_aspect_ratio {imgAspectRatio}")
+      print(f"\t  img_background   {imgBackground}")
+      print(f"\t  img_svg_layering {imgSvgLayering}")
+      print(f"\t  img_output_mime  {imgOutMime}")
 
   # system prompt
   fnSysPrompt  = fnCfg.with_suffix(".md")
@@ -278,11 +279,11 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
                       continue
 
                   mds = []
-                  # sorting ensures chronological order if files are named req1, rsp1, etc.
+                  # sorting for chronological order - assuming files req-01, rsp-01, ...
                   mdFiles = list(childDir.glob("*.md"))
                   def numericKey(pth):
-                      # extracting numeric sequence from filename to maintain conversation order
-                      # handling optional hyphens and leading zeros (req1, req-01, rsp02)
+                      # extracting numeric sequence
+                      #   optional hyphens and leading zeros (req1, req-01, rsp02)
                       match = re.search(r"(?:req|rsp)-?(\d+)", pth.stem, re.IGNORECASE)
                       if match:
                           return int(match.group(1))
@@ -301,8 +302,8 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
                       arcChats.append(f"<archived_chat directory=\"{childDir.name}\">\n{joinedMds}\n</archived_chat>")
 
               if len(arcChats) > 0:
-                  # wrapping the entire archive block
-                  # to isolate it from bleeding into the current request
+                  # wrapping entire archive block
+                  # isolating it from bleeding into the current request
                   print(f"\t  loading full context")
                   joinedChats = "\n\n".join(arcChats)
                   arcCtx = f"<archived_context>\nThe following are previous, resolved chat sessions for context:\n\n{joinedChats}\n</archived_context>\n\n"
@@ -355,7 +356,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
 
     if idx == 0:
 
-      # system prompt is injected at GenerateContentConfig() instead
+      # system prompt is injected at GenerateContentConfig()
       # not as cnts[0]
 
       if arcCtx != "":
@@ -526,6 +527,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
         print("[chat_completion] failed to collect binary files in dir context")
 
       # collecting image files recursively
+      #   pairing [filename]-mask.png
       try:
         rawImgs      = []
         siblingMasks = []
@@ -599,16 +601,19 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
             pthMaskRel = pthMask.relative_to(dirChat)
             print(f"\t  {'image/png':12} {str(pthMaskRel):24} {szMask/1024:5.1f} kB [MASK {maskMode}, dil={maskDilationPx}]")
 
-        # failing fast on orphaned sibling masks without matching base image
+        # orphaned sibling masks without matching base image
         for idx1, pthOrph in enumerate(siblingMasks):
           if pthOrph.resolve() not in matchedSiblingMasks:
             print(f"[chat_completion] orphaned mask '{pthOrph.relative_to(dirChat)}' has no matching base image.")
             sys.exit(-1)
 
-        # enforcing 2k resolution cap on binary mask edits
+
+        # enforcing 2k resolution cap masks
         if hasMask and exceeding2k(imgSize):
           print(f"[chat_completion] image_size '{imgSize}' exceeds 2K cap for binary mask edits.")
           sys.exit(-1)
+
+
       except SystemExit:
         raise
       except Exception as exc:
@@ -759,7 +764,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
         )
     )
 
-  mySafety = [
+  noCensorship = [
     types.SafetySetting(
         category="HARM_CATEGORY_HATE_SPEECH",
         threshold="BLOCK_NONE"
@@ -792,7 +797,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
 
     system_instruction = cntSysPrompt,
 
-    safety_settings = mySafety,
+    safety_settings = noCensorship,
 
     temperature = modelTemp,
 
@@ -807,8 +812,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
       thinking_level=thinkingLvl,
     ),
 
-    # preventing model from cutting answers short
-    # no longer supported with gemini-4-xxx
+    # preventing model from cutting answers short - deprecated
     # presence_penalty  = 0.1,
     # frequency_penalty = 0.1,
 
@@ -855,7 +859,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
 
       system_instruction = nbSysInstr,
 
-      safety_settings = mySafety,
+      safety_settings = noCensorship,
 
       max_output_tokens = 65536,
 
@@ -945,7 +949,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
           if sRtgs:
               lastSafetyRtgs = sRtgs
 
-
+      # print out censorship
       if not chunk.candidates or not chunk.candidates[0].content or not chunk.candidates[0].content.parts:
           fRsnStr = str(lastFinishRsn or "")
           if fRsnStr and "STOP" not in fRsnStr:
@@ -998,7 +1002,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
 
 
 
-          # handle new file_data where images are exposed as files in the response
+          # handling new file_data - images as files in the response
           elif hasattr(part, "file_data") and part.file_data and part.file_data.file_uri:
               imgDir.mkdir(parents=True, exist_ok=True)
               ext  = extFromMime(getattr(part.file_data, "mime_type", None))
@@ -1011,7 +1015,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
                   else:
                     break
               try:
-                  # download the actual bytes using the file_uri provided by the API
+                  # download bytes using file_uri provided by API
                   fileBytes = client.files.download(name=part.file_data.file_uri)
                   outPth.write_bytes(fileBytes)
                   outImgDims.append(getImgDim(fileBytes))
@@ -1042,7 +1046,6 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
 
     print(f"\n\t[timing] stream finished: {time.perf_counter() - tApi:.2f}s (total genCC: {time.perf_counter() - t0:.2f}s)")
 
-    # token & caching breakdown AFTER the loop finishes
     billing(usg, mdl, cntInpImgs, outImgDims)
     # print(final_usage)  #  raw object
 
