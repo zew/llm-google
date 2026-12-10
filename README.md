@@ -91,56 +91,65 @@ Text-to-image and image editing using Google's `gemini-nano-banana-3` model (req
 
 Outputs are saved into `./extracted_images/` with extensions derived from the API response MIME type (`.png`, `.jpg`, `.svg`).
 
-### Config options (`image-creation.json`)
+### Config options
 
-* `image_size`: `"1K"`, `"2K"` (default), `"4K"`, `"8K"`, or custom `"WIDTHxHEIGHT"` (`512x512` to `2048x2048`).
+* `image_size`: `1K`, `2K` (default), `4K`, `8K`, or custom `WIDTHxHEIGHT` (`512x512` to `2048x2048`).
 
 * `image_aspect_ratio`: `null` (auto from prompt / preserves input ratio) 
         or one of 14 presets (`1:1`, `2:3`, `3:2`, `3:4`, `4:3`, `4:5`, `5:4`, `1:4`, `4:1`, `1:8`, `8:1`, `9:16`, `16:9`, `21:9`). 
         Automatically omitted when using custom `WIDTHxHEIGHT`.
 
-* `image_background`: Output background — `"AUTO"` (model decides), `"TRANSPARENT"` (RGBA PNG cutout; requires `image/png`), or `"OPAQUE"`.
+* `image_background`: Output background — `AUTO` (model decides), `TRANSPARENT` (RGBA PNG cutout; requires `image/png`), or `OPAQUE`.
 
 * `thinking_level`: `"MINIMAL"`, `"MEDIUM"` (default), or `"HIGH"`.
 
-* `max_upload_kb`: Increased (e.g. `20480` = 20 MB) in image profiles to allow multi-photo reference uploads.
+* `max_upload_kb`: Increased (e.g. `2048` = 2 MB) in image profiles to allow multi-photo reference uploads.
 
-* `image_svg_layering`: `false` (default) or `true` (`task="SVG_LAYERING"`). 
+
+* Note: `temperature`, `top_p`, and `top_k` are omitted automatically.
+
+
+### Editing selections / layers
+
+* Semantic object targeting: Soft targeting (e.g. *"change the chair to red leather"*) is prompt-driven,  
+or guided by drawing visual red-box markup directly on the input image.
+
+* Drawing a rough red box/markup on the image
+
+* Layer decomposition: Splitting a flat image into 3–6 full-canvas RGBA PNG layers 
+    ask for it in `req-XX.md`, no extra config flag required.
+
+    ```markdown
+        Decompose this image into separate full-canvas PNG layers aligned to the original pixel grid: Layer 0 as a clean opaque inpainted background with foreground objects removed, followed by separate transparent RGBA layers for [OBJECT 1], [OBJECT 2], [TEXT].
+    ```
+
+    * Then upload with annotation `Part.image_metadata` telling the API which pixels are allowed to change.
+        1. Image `reference_type="BASE_IMAGE"`.
+        2. A same-resolution black-and-white PNG you painted marked with `reference_type="MASK"`  
+                white pixels = editable region, 
+                black pixels = locked/untouched pixels.
+
+
+    * Hard mask editing (`[stem]-mask.png`): Place `[stem]-mask.png` next to the base image (`[stem].png`/`.jpg`) or inside `./extracted_images/`.
+        * Base image is automatically tagged `reference_type="BASE_IMAGE"` and mask as `reference_type="MASK"`.
+        * RGBA/LA PNGs with transparency (e.g. from layer decomposition) have their alpha channel binarized (`>= 128` = white/edit, `< 128` = black/locked) into a lossless binary PNG on upload.
+        * Opaque grayscale/RGB masks (e.g. hand-painted) have luminance thresholded at `128`.
+        * Constraints: base image must be opaque, mask dimensions must match base image, at most 1 mask per turn,  
+           `image_size` capped at `2K`, incompatible with `image_svg_layering`, and `system_instruction` is omitted automatically.
+
+
+### SVG layers
+
+* `image_svg_layering`: `false` (default) or `true` (`task="SVG_LAYERING"`).  
    Generates an editable layered `.svg` with live `<text>` plus a flattened `.png` preview.  
    Single-turn only, disables grounding, takes several minutes, and bills each embedded raster layer separately.
-
     * Speed: several minutes.
     * Cost:  each embedded raster layer cost extra
     * Single-turn only
     * Use case: posters and infographics with editable `<text>` elements — not for photographs or virtual try-on.
 
 
-* Note: `temperature`, `top_p`, and `top_k` are omitted automatically.
-
-
-### Prompt-driven editing & layers
-
-* Layer decomposition: Splitting a flat image into 3–6 full-canvas RGBA PNG layers 
-    (Layer 0 = inpainted background, Layers 1..N = transparent foregrounds) 
-    is prompt-driven — ask for it in `req-XX.md`, no extra config flag required.
-
-* Semantic object targeting: Soft targeting (e.g. *"change the chair to red leather"*) is prompt-driven,  
-or guided by drawing visual red-box markup directly on the input image.
-
-* Hard mask editing: Pixel-exact bounded editing via `Part.image_metadata` (`BASE_IMAGE` + same-resolution binary PNG `MASK`  
-where white = edit, black = locked pixels) is supported by the API if strict pixel locking is needed later.
-
 ### Not implemented
-
-#### Hard Mask Editing
-
-* An upload annotation `Part.image_metadata` telling the API which pixels are allowed to change.
-* Uploading two images
-  1. Image `reference_type="BASE_IMAGE"`.
-  2. A same-resolution black-and-white PNG you painted marked with `reference_type="MASK"`  
-        white pixels = editable region, 
-        black pixels = locked/untouched pixels.
-
 
 #### `interactions.create(..., previous_interaction_id=...)`
 

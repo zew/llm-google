@@ -7,7 +7,9 @@ import json
 import sys
 import re
 import struct
+import io
 
+from   PIL import Image, ImageFilter
 from   markitdown import MarkItDown
 from   google import genai
 from   google.genai import types
@@ -182,6 +184,75 @@ def extFromMime(mimeType):
     if mt == "image/webp":
         return ".webp"
     return ".png"
+
+
+def isImgSizeExceeding2k(imgSize):
+
+    # rejecting 4k/8k presets and custom dimensions exceeding 2048px for masked edits
+    szStr = str(imgSize or "").strip().upper()
+    if szStr in ["4K", "8K"]:
+        return True
+    if "X" in szStr:
+        prts = szStr.split("X")
+        if len(prts) == 2 and prts[0].isdigit() and prts[1].isdigit():
+            if int(prts[0]) > 2048 or int(prts[1]) > 2048:
+                return True
+    return False
+
+
+def prepareMaskPng(pthMask: Path, pthBase: Path, dilationPx: int = 0):
+
+    # validating base opacity, matching dimensions, and binarizing mask to lossless png
+    try:
+        with Image.open(pthBase) as baseImg:
+            baseW, baseH = baseImg.size
+            baseHasAlpha = baseImg.mode in ("RGBA", "LA") or (baseImg.mode == "P" and "transparency" in baseImg.info)
+            if baseHasAlpha:
+                aMin, _ = baseImg.convert("RGBA").getchannel("A").getextrema()
+                if aMin < 255:
+                    print(f"[chat_completion] base image '{pthBase.name}' has transparent pixels; masked edits require opaque base image.")
+                    sys.exit(-1)
+
+        with Image.open(pthMask) as rawMask:
+            maskW, maskH = rawMask.size
+            if (maskW, maskH) != (baseW, baseH):
+                print(f"[chat_completion] mask dimension mismatch: '{pthMask.name}' is {maskW}x{maskH}, base '{pthBase.name}' is {baseW}x{baseH}.")
+                sys.exit(-1)
+
+            # binarizing alpha channel when transparent pixels exist; otherwise thresholding luminance
+            maskHasAlpha = rawMask.mode in ("RGBA", "LA") or (rawMask.mode == "P" and "transparency" in rawMask.info)
+            useAlpha = False
+            if maskHasAlpha:
+                alphaCh = rawMask.convert("RGBA").getchannel("A")
+                aMin, _ = alphaCh.getextrema()
+                if aMin < 255:
+                    useAlpha = True
+
+            if useAlpha:
+                maskL   = alphaCh.point(lambda p: 255 if p >= 128 else 0, mode="L")
+                srcMode = "alpha"
+            else:
+                maskL   = rawMask.convert("L").point(lambda p: 255 if p >= 128 else 0, mode="L")
+                srcMode = "luma"
+
+            # applying optional morphological dilation to expand editable white mask boundary
+            if dilationPx > 0:
+                maskL = maskL.filter(ImageFilter.MaxFilter(size=dilationPx * 2 + 1))
+
+            # rejecting all-black masks before api call
+            if maskL.getbbox() is None:
+                print(f"[chat_completion] mask '{pthMask.name}' has no white pixels (all-black mask rejected by api).")
+                sys.exit(-1)
+
+            buf = io.BytesIO()
+            maskL.save(buf, format="PNG")
+            return buf.getvalue(), srcMode
+    except SystemExit:
+        raise
+    except Exception as exc:
+        stackTrace(exc)
+        print(f"[chat_completion] failed to prepare mask {pthMask}")
+        sys.exit(-1)
 
 
 def billing(usg, mdl, cntInpImgs=0, outImgDims=None):
@@ -595,6 +666,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
   # LAST message gets files attached - important for uploading changed code
   lastIdx = len(fileSeq) - 1
   cntInpImgs = 0
+  hasMask    = False
   compactedBytes = 0
 
 
@@ -795,22 +867,90 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
 
       # collecting image files recursively
       try:
+        rawImgs      = []
+        siblingMasks = []
+        dirExtImgs   = dirChat / "extracted_images"
+
         for idx1, pthImg in enumerate( dirChat.rglob("*") ):
           if "extracted_images" in str(pthImg):
             continue
           if pthImg.is_file() and pthImg.suffix.lower() in [".png", ".jpg", ".jpeg"]:
-            sz = pthImg.stat().st_size
-            dynFileSize += sz
-            cntInpImgs  += 1
-            mimeType = "image/png" if pthImg.suffix.lower() == ".png" else "image/jpeg"
+            if pthImg.stem.lower().endswith("-mask"):
+              if pthImg.suffix.lower() != ".png":
+                print(f"[chat_completion] mask '{pthImg.name}' must be lossless .png, not {pthImg.suffix}.")
+                sys.exit(-1)
+              siblingMasks.append(pthImg)
+            else:
+              rawImgs.append(pthImg)
+
+        matchedSiblingMasks = set()
+        cntMasks            = 0
+        maskDilationPx      = 0  # prepared dilation parameter
+
+        for idx1, pthImg in enumerate(rawImgs):
+          sz       = pthImg.stat().st_size
+          mimeType = "image/png" if pthImg.suffix.lower() == ".png" else "image/jpeg"
+
+          # resolving mask from sibling path first, falling back to extracted_images
+          pthMaskSib = pthImg.parent / f"{pthImg.stem}-mask.png"
+          pthMaskExt = dirExtImgs    / f"{pthImg.stem}-mask.png"
+          pthMask    = None
+          if pthMaskSib.exists():
+            pthMask = pthMaskSib
+            matchedSiblingMasks.add(pthMaskSib.resolve())
+          elif pthMaskExt.exists():
+            pthMask = pthMaskExt
+
+          refType = None
+          if pthMask is not None:
+            cntMasks += 1
+            hasMask   = True
+            if cntMasks > 1:
+              print("[chat_completion] api allows at most 1 MASK / BASE_IMAGE pair per turn.")
+              sys.exit(-1)
+            refType = "BASE_IMAGE"
+
+          dynFileSize += sz
+          cntInpImgs  += 1
+          filesToProcess.append({
+              "category": "image",
+              "path": pthImg,
+              "mime": mimeType,
+              "size": sz,
+              "refType": refType,
+          })
+          pthImgRel = pthImg.relative_to(dirChat)
+          tagInfo   = f" [{refType}]" if refType else ""
+          print(f"\t  {mimeType:12} {str(pthImgRel):24} {sz/1024:5.1f} kB{tagInfo}")
+
+          if pthMask is not None:
+            maskBts, maskMode = prepareMaskPng(pthMask, pthImg, dilationPx=maskDilationPx)
+            szMask            = len(maskBts)
+            dynFileSize      += szMask
+            cntInpImgs       += 1
             filesToProcess.append({
                 "category": "image",
-                "path": pthImg,
-                "mime": mimeType,
-                "size": sz
+                "path": pthMask,
+                "mime": "image/png",
+                "size": szMask,
+                "bytes": maskBts,
+                "refType": "MASK",
             })
-            pthImgRel = pthImg.relative_to(dirChat)
-            print(f"\t  {mimeType:12} {str(pthImgRel):24} {sz/1024:5.1f} kB")
+            pthMaskRel = pthMask.relative_to(dirChat)
+            print(f"\t  {'image/png':12} {str(pthMaskRel):24} {szMask/1024:5.1f} kB [MASK {maskMode}, dil={maskDilationPx}]")
+
+        # failing fast on orphaned sibling masks without matching base image
+        for idx1, pthOrph in enumerate(siblingMasks):
+          if pthOrph.resolve() not in matchedSiblingMasks:
+            print(f"[chat_completion] orphaned mask '{pthOrph.relative_to(dirChat)}' has no matching base image.")
+            sys.exit(-1)
+
+        # enforcing 2k resolution cap on binary mask edits
+        if hasMask and isImgSizeExceeding2k(imgSize):
+          print(f"[chat_completion] image_size '{imgSize}' exceeds 2K cap for binary mask edits.")
+          sys.exit(-1)
+      except SystemExit:
+        raise
       except Exception as exc:
         stackTrace(exc)
         print("[chat_completion] failed to collect image files")
@@ -858,13 +998,39 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
             # print(f"\t        {str(pthRel):20} ({sz:8} bytes)")
 
           elif cat == "image":
-            bts = pthF.read_bytes()
-            prts.append(
-                types.Part.from_bytes(
-                    data=bts,
-                    mime_type=fObj["mime"],
-                )
-            )
+            bts     = fObj["bytes"] if "bytes" in fObj else pthF.read_bytes()
+            refType = fObj.get("refType")
+            if refType == "BASE_IMAGE":
+              prts.append(
+                  types.Part(
+                      inline_data=types.Blob(
+                          data=bts,
+                          mime_type=fObj["mime"],
+                      ),
+                      image_metadata=types.ImageMetadata(
+                          reference_type=types.ImageReferenceType.BASE_IMAGE,
+                      ),
+                  )
+              )
+            elif refType == "MASK":
+              prts.append(
+                  types.Part(
+                      inline_data=types.Blob(
+                          data=bts,
+                          mime_type=fObj["mime"],
+                      ),
+                      image_metadata=types.ImageMetadata(
+                          reference_type=types.ImageReferenceType.MASK,
+                      ),
+                  )
+              )
+            else:
+              prts.append(
+                  types.Part.from_bytes(
+                      data=bts,
+                      mime_type=fObj["mime"],
+                  )
+              )
             # print(f"\timage: {pthF.name:20} ({sz:8} bytes)")
       except Exception as exc:
         stackTrace(exc)
@@ -1045,14 +1211,23 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
 
     # enabling layered svg task only when explicitly configured
     if imgSvgLayering:
+        if hasMask:
+            print("[chat_completion] binary mask editing cannot be combined with image_svg_layering.")
+            sys.exit(-1)
         imgCfgArgs["task"] = "SVG_LAYERING"
 
     # disabling tools for svg layering because api rejects grounding with SVG_LAYERING
     nbTools = None if imgSvgLayering else tools
 
+    # omitting system_instruction because api rejects it on binary mask edits
+    nbSysInstr = cntSysPrompt
+    if hasMask:
+        print("\t[info] omitting system_instruction for binary mask edit")
+        nbSysInstr = None
+
     cfg = types.GenerateContentConfig(
 
-      system_instruction = cntSysPrompt,
+      system_instruction = nbSysInstr,
 
       safety_settings = mySafety,
 
