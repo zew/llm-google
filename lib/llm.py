@@ -710,7 +710,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
       print(f"\tmessages from this chat                 {cntsSize/1024:5.1f} kB")
 
       if compactedBytes > 0:
-          print(f"\tstripped old code blocks                -{compactedBytes/1024:5.1f} kB saved")
+          print(f"\t  stripped old code blocks             -{compactedBytes/1024:5.1f} kB saved")
 
       # create next request markdown and open in editor
       if (len(cnts)%2) == 0:
