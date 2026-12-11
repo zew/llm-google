@@ -73,8 +73,6 @@ if googleBucketUnpack:
     sys.exit(0)
 
 
-
-
 if isClassify:
     from lib.tool_classify import classify
     classify()
@@ -87,8 +85,6 @@ if isSummarize:
     sys.exit(0)
 
 
-# measuring startup file scan
-tStart = time.perf_counter()
 
 inpDir = dirCurrent
 
@@ -154,7 +150,7 @@ if isNew:
 
 tGen = time.perf_counter()
 rspLast = genCC(inpPth, fSeq, nextReq, nextRsp, configSet, isFullCtx, isGrounding)
-print(f"[timing] genCC total: {time.perf_counter() - tGen:.2f}s (wall: {time.perf_counter() - tStart:.2f}s)")
+print(f"genCC total: {time.perf_counter() - tGen:.2f}s")
 
 
 

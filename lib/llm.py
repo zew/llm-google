@@ -18,7 +18,7 @@ from   google.genai import types
 from   google.genai import errors
 
 
-from   lib.util             import stackTrace
+from   lib.util             import stackTrace, ellipse
 from   lib.filesystem       import dirConfigs, dirArchive
 from   lib.filesystem       import createNewReq, openInVsCode
 
@@ -353,7 +353,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
 
           if "parent_interaction_id" in reqMeta:
               prevInteractionId = reqMeta["parent_interaction_id"]
-              print(f"\t  prev_interaction   {prevInteractionId} (override in {pthCurReq.name})")
+              print(f"\t  prev_interaction   {ellipse(prevInteractionId,24)} (override in {pthCurReq.name})")
           elif "parent" in reqMeta:
               pthParent = dirChat / reqMeta["parent"]
               if pthParent.suffix == "":
@@ -362,7 +362,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
               if prevInteractionId is None:
                   print(f"[chat_completion] missing interaction_id in parent '{pthParent.name}' (referenced by '{pthCurReq.name}').")
                   sys.exit(-1)
-              print(f"\t  prev_interaction   {prevInteractionId} (branching from {pthParent.name} via {pthCurReq.name})")
+              print(f"\t  prev_interaction   {ellipse(prevInteractionId,24)} (branching from {pthParent.name} via {pthCurReq.name})")
           else:
               pthLastRsp = fileSeq[-2]
               prevInteractionId = parseInteractionId(pthLastRsp)
@@ -370,7 +370,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
                   print(f"[chat_completion] missing interaction_id in YAML frontmatter of '{pthLastRsp.name}'.")
                   print("Cannot chain multi-turn nano banana request without previous_interaction_id.")
                   sys.exit(-1)
-              print(f"\t  prev_interaction   {prevInteractionId} (from {pthLastRsp.name})")
+              print(f"\t  prev_interaction   {ellipse(prevInteractionId,24)} (from {pthLastRsp.name})")
 
 
   if compactExceptN < 1:
@@ -442,17 +442,17 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
       if isNanoBanana and prevInteractionId is not None:
         dirTurn = dirChat / "turns" / pthMarkdown.stem
         if dirTurn.exists() and dirTurn.is_dir():
-          print(f"\t[nano_banana] turn 2+: scanning {dirTurn.relative_to(dirChat)} ...")
+          print(f"\t  [nano_banana] turn 2+: scanning {dirTurn.relative_to(dirChat)} ...")
           turnFiles, turnSize, turnImgs, turnHasMask = collectImgFiles(dirTurn, dirChat, imgSize)
           if turnSize > maxUploadKb * 1024:
             print(f"[chat_completion] turn upload size {turnSize/1024:5.1f} kB exceeds {maxUploadKb} kB limit. Exiting.")
             sys.exit(-1)
           cntInpImgs += turnImgs
           hasMask     = turnHasMask
-          print(f"\t[nano_banana] turn 2+: sending {pthMarkdown.name} + {len(turnFiles)} image(s) ({turnSize/1024:5.1f} kB) with previous_interaction_id")
+          print(f"\t  [nano_banana] turn 2+: sending {pthMarkdown.name} + {len(turnFiles)} image(s) ({turnSize/1024:5.1f} kB) with previous_interaction_id")
           nbInput = buildNbInput(txt, turnFiles, dirChat)
         else:
-          print(f"\t[nano_banana] turn 2+: sending only {pthMarkdown.name} text with previous_interaction_id")
+          print(f"\t  [nano_banana] turn 2+: sending only {pthMarkdown.name} text with previous_interaction_id")
           nbInput = buildNbInput(txt, [], dirChat)
       else:
 
@@ -936,7 +936,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
 
       tApi = time.perf_counter()
       turnLbl = "turn 2+ (chained)" if prevInteractionId else "turn 1"
-      print(f"\t[timing] sending interactions.create ({turnLbl}) to {mdl} (prep {tApi - t0:.2f}s)...")
+      print(f"\ttiming sending interactions.create ({turnLbl}) to {mdl} (prep {tApi - t0:.2f}s)...")
 
       # assembling per-turn interactions.create kwargs (config not persisted server-side across turns)
       reqKwargs = {
@@ -957,7 +957,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
       interactionId = getattr(interaction, "id", None)
       usg           = getattr(interaction, "usage", None)
 
-      print(f"\t[nano_banana] interaction_id={interactionId} | status={getattr(interaction, 'status', None)}")
+      print(f"\t  [nano_banana] interaction_id={ellipse(interactionId,24)} | status={getattr(interaction, 'status', None)}")
 
       steps = getattr(interaction, "steps", None) or []
       for idx1, step in enumerate(steps):
@@ -1005,7 +1005,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
                           dimStr = getImgDim(imgBts)
                           outImgDims.append(dimStr)
                           savedImgRels.append((outPth.relative_to(dirChat), dimStr, blkMime))
-                          print(f"\nimage saved: {outPth}")
+                          print(f"\n\timage saved: {outPth}")
                           imgIdx += 1
 
                   elif blkType == "text":
@@ -1057,7 +1057,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
               print(f"\nimage saved: {outPth}")
               imgIdx += 1
 
-      print(f"\n\t[timing] interaction finished: {time.perf_counter() - tApi:.2f}s (total genCC: {time.perf_counter() - t0:.2f}s)")
+      print(f"\n\ttiming interaction finished: {time.perf_counter() - tApi:.2f}s (total genCC: {time.perf_counter() - t0:.2f}s)")
 
       billing(usg, mdl, cntInpImgs, outImgDims)
 
@@ -1088,7 +1088,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
       tApi     = time.perf_counter()
       gotChunk = False
       gotOut   = False
-      print(f"\t[timing] sending stream request to {mdl} (prep {tApi - t0:.2f}s)...")
+      print(f"\ttiming sending stream request to {mdl} (prep {tApi - t0:.2f}s)...")
 
       chat = client.chats.create(
           model=mdl,
@@ -1104,7 +1104,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
         if not gotChunk:
             gotChunk = True
             # same as first output token
-            # print(f"\t[timing] first stream chunk: {time.perf_counter() - tApi:.2f}s")
+            # print(f"\ttiming first stream chunk: {time.perf_counter() - tApi:.2f}s")
 
         if hasattr(chunk, "usage_metadata") and chunk.usage_metadata:
             usg = chunk.usage_metadata
@@ -1152,7 +1152,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
                 if not gotOut:
                     gotOut = True
                     # logging first visible output token
-                    print(f"\t[timing] first output token (ttft): {time.perf_counter() - tApi:.2f}s")
+                    print(f"\ttiming first output token (ttft): {time.perf_counter() - tApi:.2f}s")
                 # flag unexpected text responses during image generation tasks
                 if isNanoBanana:
                     print(f"\n[ERROR] API returned text instead of image: {part.text}")
@@ -1222,7 +1222,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
                   rsp += f"\t{idx1}: {gChunk.web.uri}\n"
 
 
-      print(f"\n\t[timing] stream finished: {time.perf_counter() - tApi:.2f}s (total genCC: {time.perf_counter() - t0:.2f}s)")
+      print(f"\n\ttiming stream finished: {time.perf_counter() - tApi:.2f}s (total genCC: {time.perf_counter() - t0:.2f}s)")
 
       billing(usg, mdl, cntInpImgs, outImgDims)
       # print(final_usage)  #  raw object
@@ -1235,7 +1235,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
           print(f"Details: {exc.details}")
       # failing explicitly on expired server-side interaction state
       if isNanoBanana and prevInteractionId is not None and exc.code == 404:
-          print(f"\n[ERROR] previous_interaction_id '{prevInteractionId}' expired or not found (HTTP 404).")
+          print(f"\n[ERROR] previous_interaction_id '{ellipse(prevInteractionId,24)}' expired or not found (HTTP 404).")
           print("Vertex AI retains interaction state for 7 days. Start a fresh chat directory, optionally seeding Turn 1 with the latest image from extracted_images/.")
           sys.exit(-1)
       rsp = f"Error: API Request Failed. Code {exc.code}"
