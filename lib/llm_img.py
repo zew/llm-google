@@ -128,6 +128,136 @@ def parseInteractionId(pth: Path):
         return None
 
 
+def parseReqFrontmatter(txt):
+
+    # extracting optional yaml frontmatter overrides and stripping block from prompt text
+    meta = {}
+    fmMatch = re.match(r"^---[ \t]*\r?\n(.*?)\r?\n---[ \t]*(?:\r?\n|$)", txt, re.DOTALL)
+    if not fmMatch:
+        return meta, txt
+
+    fmBody = fmMatch.group(1)
+    cleanTxt = txt[fmMatch.end():].strip()
+
+    for idx1, key in enumerate(["parent", "parent_interaction_id"]):
+        m = re.search(rf"^{key}:\s*[\"']?([^\s\"']+)[\"']?\s*$", fmBody, re.MULTILINE)
+        if m:
+            meta[key] = m.group(1).strip()
+
+    return meta, cleanTxt
+
+
+def collectImgFiles(dirScan: Path, dirChat: Path, imgSize, excludeDirs=None):
+
+    # collecting image files recursively and pairing [filename]-mask.png
+    filesOut     = []
+    totalSize    = 0
+    cntImgs      = 0
+    hasMask      = False
+    rawImgs      = []
+    siblingMasks = []
+    dirExtImgs   = dirChat / "extracted_images"
+    exclSet      = set(excludeDirs) if excludeDirs else set()
+    exclSet.add("extracted_images")
+
+    try:
+        for idx1, pthImg in enumerate(dirScan.rglob("*")):
+            if not pthImg.is_file():
+                continue
+            relParts = pthImg.relative_to(dirChat).parts
+            isExcluded = False
+            for idx2, partName in enumerate(relParts[:-1]):
+                if partName in exclSet:
+                    isExcluded = True
+                    break
+            if isExcluded:
+                continue
+
+            if pthImg.suffix.lower() in [".png", ".jpg", ".jpeg"]:
+                if pthImg.stem.lower().endswith("-mask"):
+                    if pthImg.suffix.lower() != ".png":
+                        print(f"[chat_completion] mask '{pthImg.name}' must be lossless .png, not {pthImg.suffix}.")
+                        sys.exit(-1)
+                    siblingMasks.append(pthImg)
+                else:
+                    rawImgs.append(pthImg)
+
+        matchedSiblingMasks = set()
+        cntMasks            = 0
+        maskDilationPx      = 0  # prepared dilation parameter
+
+        for idx1, pthImg in enumerate(rawImgs):
+            sz       = pthImg.stat().st_size
+            mimeType = "image/png" if pthImg.suffix.lower() == ".png" else "image/jpeg"
+
+            # resolving mask from sibling path first, falling back to extracted_images
+            pthMaskSib = pthImg.parent / f"{pthImg.stem}-mask.png"
+            pthMaskExt = dirExtImgs    / f"{pthImg.stem}-mask.png"
+            pthMask    = None
+            if pthMaskSib.exists():
+                pthMask = pthMaskSib
+                matchedSiblingMasks.add(pthMaskSib.resolve())
+            elif pthMaskExt.exists():
+                pthMask = pthMaskExt
+
+            refType = None
+            if pthMask is not None:
+                cntMasks += 1
+                hasMask   = True
+                if cntMasks > 1:
+                    print("[chat_completion] api allows at most 1 MASK / BASE_IMAGE pair per turn.")
+                    sys.exit(-1)
+                refType = "BASE_IMAGE"
+
+            totalSize += sz
+            cntImgs   += 1
+            filesOut.append({
+                "category": "image",
+                "path":     pthImg,
+                "mime":     mimeType,
+                "size":     sz,
+                "refType":  refType,
+            })
+            pthImgRel = pthImg.relative_to(dirChat)
+            tagInfo   = f" [{refType}]" if refType else ""
+            print(f"\t  {mimeType:12} {str(pthImgRel):24} {sz/1024:5.1f} kB{tagInfo}")
+
+            if pthMask is not None:
+                maskBts, maskMode = prepareMaskPng(pthMask, pthImg, dilationPx=maskDilationPx)
+                szMask            = len(maskBts)
+                totalSize        += szMask
+                cntImgs          += 1
+                filesOut.append({
+                    "category": "image",
+                    "path":     pthMask,
+                    "mime":     "image/png",
+                    "size":     szMask,
+                    "bytes":    maskBts,
+                    "refType":  "MASK",
+                })
+                pthMaskRel = pthMask.relative_to(dirChat)
+                print(f"\t  {'image/png':12} {str(pthMaskRel):24} {szMask/1024:5.1f} kB [MASK {maskMode}, dil={maskDilationPx}]")
+
+        # rejecting orphaned sibling masks without matching base image
+        for idx1, pthOrph in enumerate(siblingMasks):
+            if pthOrph.resolve() not in matchedSiblingMasks:
+                print(f"[chat_completion] orphaned mask '{pthOrph.relative_to(dirChat)}' has no matching base image.")
+                sys.exit(-1)
+
+        # enforcing 2k resolution cap for binary mask edits
+        if hasMask and exceeding2k(imgSize):
+            print(f"[chat_completion] image_size '{imgSize}' exceeds 2K cap for binary mask edits.")
+            sys.exit(-1)
+
+    except SystemExit:
+        raise
+    except Exception as exc:
+        stackTrace(exc)
+        print(f"[llm_img] failed to collect image files in {dirScan}")
+
+    return filesOut, totalSize, cntImgs, hasMask
+
+
 def buildNbInput(txt, filesToProcess, dirChat: Path):
 
     # building interactions api input array from prompt text and turn-1 attachments
@@ -167,6 +297,15 @@ def buildNbInput(txt, filesToProcess, dirChat: Path):
             elif cat == "image":
                 bts     = fObj["bytes"] if "bytes" in fObj else pthF.read_bytes()
                 refType = fObj.get("refType")
+                pthRel  = pthF.relative_to(dirChat)
+
+                # interleaving filename label so model maps prompt references to attached images
+                if refType != "MASK":
+                    inpBlocks.append({
+                        "type": "text",
+                        "text": f"Attached image `{pthRel.as_posix()}`:",
+                    })
+
                 imgBlk  = {
                     "type":      "image",
                     "data":      base64.b64encode(bts).decode("utf-8"),
@@ -195,19 +334,27 @@ def buildNbInput(txt, filesToProcess, dirChat: Path):
     return inpBlocks
 
 
-def formatNbRspMd(interactionId, mdl, imgSize, imgAspectRatio, thinkingLvl, savedImgRels, nbTextBuf, thoughtBuf, usg, groundingUrls):
+def formatNbRspMd(
+        interactionId, mdl, imgSize, imgAspectRatio, 
+        thinkingLvl, savedImgRels, nbTextBuf, thoughtBuf, 
+        usg, groundingUrls, prevInteractionId=None,
+    ):
 
     # building local audit receipt with yaml frontmatter for multi-turn chaining
     lines = [
         "---",
         f"interaction_id: {interactionId or ''}",
+    ]
+    if prevInteractionId:
+        lines.append(f"previous_interaction_id: {prevInteractionId}")
+    lines.extend([
         f"model: {mdl}",
         f"image_size: {imgSize}",
         f"aspect_ratio: {imgAspectRatio or 'auto'}",
         f"thinking_level: {str(thinkingLvl).lower()}",
         "---",
         "",
-    ]
+    ])
 
     if len(savedImgRels) > 0:
         for idx1, imgEntry in enumerate(savedImgRels):

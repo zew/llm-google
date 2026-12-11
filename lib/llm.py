@@ -19,9 +19,10 @@ from   google.genai import errors
 
 
 from   lib.util             import stackTrace
-from   lib.filesystem       import createNewReq, openInVsCode, dirConfigs, dirArchive
+from   lib.filesystem       import dirConfigs, dirArchive
+from   lib.filesystem       import createNewReq, openInVsCode
 
-from   lib.llm_img import buildNbInput, exceeding2k, extFromMime, formatNbRspMd, getImgDim, parseInteractionId, prepareMaskPng
+from   lib.llm_img import buildNbInput, collectImgFiles, extFromMime, formatNbRspMd, getImgDim, parseInteractionId, parseReqFrontmatter
 from   lib.llm_rsp import blocksStore, embeddedBlocks, responseCompaction
 
 
@@ -332,7 +333,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
   cnts = []
   cntsSize = len(cntSysPrompt)
   print(f"\t{str(fnCfg).lower()+".md":12} size                       {cntsSize/1024:5.1f} kB")
- 
+
 
   # LAST message gets files attached - important for uploading changed code
   lastIdx = len(fileSeq) - 1
@@ -347,13 +348,29 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
       if (len(fileSeq) % 2) == 0:
           createNewReq(dirChat, nextReq)
       if len(fileSeq) > 1:
-          pthLastRsp = fileSeq[-2]
-          prevInteractionId = parseInteractionId(pthLastRsp)
-          if prevInteractionId is None:
-              print(f"[chat_completion] missing interaction_id in YAML frontmatter of '{pthLastRsp.name}'.")
-              print("Cannot chain multi-turn nano banana request without previous_interaction_id.")
-              sys.exit(-1)
-          print(f"\t  prev_interaction   {prevInteractionId} (from {pthLastRsp.name})")
+          pthCurReq = fileSeq[-1]
+          reqMeta, _ = parseReqFrontmatter(pthCurReq.read_text(encoding="utf-8"))
+
+          if "parent_interaction_id" in reqMeta:
+              prevInteractionId = reqMeta["parent_interaction_id"]
+              print(f"\t  prev_interaction   {prevInteractionId} (override in {pthCurReq.name})")
+          elif "parent" in reqMeta:
+              pthParent = dirChat / reqMeta["parent"]
+              if pthParent.suffix == "":
+                  pthParent = pthParent.with_suffix(".md")
+              prevInteractionId = parseInteractionId(pthParent)
+              if prevInteractionId is None:
+                  print(f"[chat_completion] missing interaction_id in parent '{pthParent.name}' (referenced by '{pthCurReq.name}').")
+                  sys.exit(-1)
+              print(f"\t  prev_interaction   {prevInteractionId} (branching from {pthParent.name} via {pthCurReq.name})")
+          else:
+              pthLastRsp = fileSeq[-2]
+              prevInteractionId = parseInteractionId(pthLastRsp)
+              if prevInteractionId is None:
+                  print(f"[chat_completion] missing interaction_id in YAML frontmatter of '{pthLastRsp.name}'.")
+                  print("Cannot chain multi-turn nano banana request without previous_interaction_id.")
+                  sys.exit(-1)
+              print(f"\t  prev_interaction   {prevInteractionId} (from {pthLastRsp.name})")
 
 
   if compactExceptN < 1:
@@ -374,6 +391,10 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
       continue
 
     txt = pthMarkdown.read_text(encoding="utf-8").strip()
+    txt = pthMarkdown.read_text(encoding="utf-8").strip()
+    if isNanoBanana and idx == lastIdx:
+      # stripping optional yaml frontmatter before sending prompt text
+      _, txt = parseReqFrontmatter(txt)
     cntsSize += len(txt)
 
     if txt == "":
@@ -417,10 +438,22 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
     #   making sure the LLM evaluates the current file state against the new question
     if idx == lastIdx:
 
-      # nano banana turn 2+ - skipping file re-upload 
+      # nano banana turn 2+ - skipping turn-1 re-upload, attaching optional per-turn images from turns/<req-stem>/
       if isNanoBanana and prevInteractionId is not None:
-        print(f"\t[nano_banana] turn 2+: sending only {pthMarkdown.name} text with previous_interaction_id")
-        nbInput = buildNbInput(txt, [], dirChat)
+        dirTurn = dirChat / "turns" / pthMarkdown.stem
+        if dirTurn.exists() and dirTurn.is_dir():
+          print(f"\t[nano_banana] turn 2+: scanning {dirTurn.relative_to(dirChat)} ...")
+          turnFiles, turnSize, turnImgs, turnHasMask = collectImgFiles(dirTurn, dirChat, imgSize)
+          if turnSize > maxUploadKb * 1024:
+            print(f"[chat_completion] turn upload size {turnSize/1024:5.1f} kB exceeds {maxUploadKb} kB limit. Exiting.")
+            sys.exit(-1)
+          cntInpImgs += turnImgs
+          hasMask     = turnHasMask
+          print(f"\t[nano_banana] turn 2+: sending {pthMarkdown.name} + {len(turnFiles)} image(s) ({turnSize/1024:5.1f} kB) with previous_interaction_id")
+          nbInput = buildNbInput(txt, turnFiles, dirChat)
+        else:
+          print(f"\t[nano_banana] turn 2+: sending only {pthMarkdown.name} text with previous_interaction_id")
+          nbInput = buildNbInput(txt, [], dirChat)
       else:
 
         print("\tadding  ? files context, code, images to recent message ...")
@@ -439,7 +472,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
         strayItems = []
         for pthItem in dirChat.iterdir():
           if pthItem.is_dir():
-            if pthItem.name == "context" or pthItem.name == "extracted_images" or pthItem.name.startswith("extracted_blocks_"):
+            if pthItem.name in ["context", "turns", "extracted_images"] or pthItem.name.startswith("extracted_blocks_"):
               continue
             strayItems.append(pthItem.name + "/")
           elif pthItem.is_file():
@@ -563,98 +596,17 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
 
         # collecting image files recursively
         #   pairing [filename]-mask.png
-        try:
-          rawImgs      = []
-          siblingMasks = []
-          dirExtImgs   = dirChat / "extracted_images"
-
-          for idx1, pthImg in enumerate( dirChat.rglob("*") ):
-            if "extracted_images" in str(pthImg):
-              continue
-            if pthImg.is_file() and pthImg.suffix.lower() in [".png", ".jpg", ".jpeg"]:
-              if pthImg.stem.lower().endswith("-mask"):
-                if pthImg.suffix.lower() != ".png":
-                  print(f"[chat_completion] mask '{pthImg.name}' must be lossless .png, not {pthImg.suffix}.")
-                  sys.exit(-1)
-                siblingMasks.append(pthImg)
-              else:
-                rawImgs.append(pthImg)
-
-          matchedSiblingMasks = set()
-          cntMasks            = 0
-          maskDilationPx      = 0  # prepared dilation parameter
-
-          for idx1, pthImg in enumerate(rawImgs):
-            sz       = pthImg.stat().st_size
-            mimeType = "image/png" if pthImg.suffix.lower() == ".png" else "image/jpeg"
-
-            # resolving mask from sibling path first, falling back to extracted_images
-            pthMaskSib = pthImg.parent / f"{pthImg.stem}-mask.png"
-            pthMaskExt = dirExtImgs    / f"{pthImg.stem}-mask.png"
-            pthMask    = None
-            if pthMaskSib.exists():
-              pthMask = pthMaskSib
-              matchedSiblingMasks.add(pthMaskSib.resolve())
-            elif pthMaskExt.exists():
-              pthMask = pthMaskExt
-
-            refType = None
-            if pthMask is not None:
-              cntMasks += 1
-              hasMask   = True
-              if cntMasks > 1:
-                print("[chat_completion] api allows at most 1 MASK / BASE_IMAGE pair per turn.")
-                sys.exit(-1)
-              refType = "BASE_IMAGE"
-
-            dynFileSize += sz
-            cntInpImgs  += 1
-            filesToProcess.append({
-                "category": "image",
-                "path": pthImg,
-                "mime": mimeType,
-                "size": sz,
-                "refType": refType,
-            })
-            pthImgRel = pthImg.relative_to(dirChat)
-            tagInfo   = f" [{refType}]" if refType else ""
-            print(f"\t  {mimeType:12} {str(pthImgRel):24} {sz/1024:5.1f} kB{tagInfo}")
-
-            if pthMask is not None:
-              maskBts, maskMode = prepareMaskPng(pthMask, pthImg, dilationPx=maskDilationPx)
-              szMask            = len(maskBts)
-              dynFileSize      += szMask
-              cntInpImgs       += 1
-              filesToProcess.append({
-                  "category": "image",
-                  "path": pthMask,
-                  "mime": "image/png",
-                  "size": szMask,
-                  "bytes": maskBts,
-                  "refType": "MASK",
-              })
-              pthMaskRel = pthMask.relative_to(dirChat)
-              print(f"\t  {'image/png':12} {str(pthMaskRel):24} {szMask/1024:5.1f} kB [MASK {maskMode}, dil={maskDilationPx}]")
-
-          # orphaned sibling masks without matching base image
-          for idx1, pthOrph in enumerate(siblingMasks):
-            if pthOrph.resolve() not in matchedSiblingMasks:
-              print(f"[chat_completion] orphaned mask '{pthOrph.relative_to(dirChat)}' has no matching base image.")
-              sys.exit(-1)
-
-
-          # enforcing 2k resolution cap masks
-          if hasMask and exceeding2k(imgSize):
-            print(f"[chat_completion] image_size '{imgSize}' exceeds 2K cap for binary mask edits.")
-            sys.exit(-1)
-
-
-        except SystemExit:
-          raise
-        except Exception as exc:
-          stackTrace(exc)
-          print("[chat_completion] failed to collect image files")
-
+        #   excluding turns/ reserved for turn 2+ uploads
+        imgFiles, imgSizeBytes, imgCnt, imgHasMask = collectImgFiles(
+            dirChat,
+            dirChat,
+            imgSize,
+            excludeDirs={"turns"},
+        )
+        filesToProcess.extend(imgFiles)
+        dynFileSize += imgSizeBytes
+        cntInpImgs  += imgCnt
+        hasMask      = imgHasMask
 
 
         print(f"\tadding {len(filesToProcess):2} files context, code, images - {dynFileSize/1024:5.1f} kB" )
@@ -1122,6 +1074,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
               thoughtBuf,
               usg,
               groundingUrls,
+              prevInteractionId=prevInteractionId,
           )
 
     else:

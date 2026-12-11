@@ -153,11 +153,42 @@ or guided by drawing visual red-box markup directly on the input image.
     * Use case: posters and infographics with editable `<text>` elements — not for photographs or virtual try-on.
 
 
-### Not implemented
+### Multi-turn image generation (`previous_interaction_id`)
 
-#### `interactions.create(..., previous_interaction_id=...)`
+`gemini-nano-banana-3` uses Google's server-side Interactions API. Turn 1 uploads your base images (e.g. character map); each `rsp-XX.md` stores its `interaction_id` in YAML frontmatter. Turn 2+ automatically chains onto the previous turn without re-uploading Turn 1 assets.
 
-* Quality advantage - specifically for multi-turn editing (3–5 refinements). Google retains the model's prior `thought_signature` and internal reasoning chain across turns, follow-up edits preserve pose, lighting, and identity more consistently than re-uploading the previous PNG as a fresh `user` image.
+#### Per-turn situative images (`./turns/req-XX/`)
+
+To introduce new reference images on Turn 2+ (e.g. a specific background, communication partner, or edit mask), place them in a folder matching the request stem:
+
+```text
+01/
+    context/            # Turn 1 base assets (character map, docs)
+    turns/
+        req-02/         # uploaded ONLY with req-02.md
+            cafe.jpg
+            partner.png
+        req-03/         # uploaded ONLY with req-03.md
+    req-01.md
+    rsp-01.md
+    req-02.md
+```
+
+Each uploaded image is prefixed with its relative path (`Attached image \`turns/req-02/cafe.jpg\`:`), so reference it directly in `req-02.md` (e.g. *"Place the character from Turn 1 into `turns/req-02/cafe.jpg`, talking to the person in `turns/req-02/partner.png`"*). Hard mask pairing (`[stem]-mask.png`) works inside `turns/req-XX/` as well.
+
+
+#### Branching / cutting scene bleed (YAML frontmatter override)
+
+By default, `req-03.md` chains onto `rsp-02.md`. To start a fresh scene from the Turn 1 character map without carrying over Turn 2's background or partner, add an optional YAML frontmatter block at the top of `req-03.md` (never edit `rsp-XX.md`):
+
+```markdown
+---
+parent: rsp-01.md
+---
+Place the character from Turn 1 in the forest shown in `turns/req-03/forest.jpg`.
+```
+
+You can also specify a raw ID directly via `parent_interaction_id: <id>`. The frontmatter is stripped before sending the prompt, and the resulting `rsp-03.md` records `previous_interaction_id` for traceability.
 
 
 
