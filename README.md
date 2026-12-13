@@ -267,6 +267,10 @@ Grounding and full-context can also be activated per request via command line pa
 taskkill /F /IM python.exe
 
 
+python app.py            # continue current chat
+python app.py -c bio     # new dialog - config "bio"
+python app.py -c         # new dialog - config "coding"
+
 # start new chat completion, creating context/ and opening req-01.md
 python app.py --new
 # request most recent req-[XX].md - or create empty new one

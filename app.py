@@ -22,9 +22,8 @@ print(f"imports1 {time.perf_counter() - tImports:.1f}s")
 
 
 parser = argparse.ArgumentParser()
-parser.add_argument("--new",            action="store_true")
-parser.add_argument("--config",         type=str, default="coding")
-parser.add_argument("--cc",             type=int, default=None, help="number of chat completion, default is highest")
+parser.add_argument("-c", "--config",   nargs="?", default=None, const="coding", )
+parser.add_argument("--cc",             type=int,  default=None, help="number of chat completion, default is highest")
 parser.add_argument("--summarize",      action="store_true")
 parser.add_argument("--classify",       action="store_true")
 parser.add_argument("--full-context",   action="store_true")
@@ -34,8 +33,8 @@ parser.add_argument("--cloud_process",  type=str, help="Google Cloud Bucket name
 parser.add_argument("--unpack",         action="store_true", help="Unpack downloaded JSON chats into markdown files")
 args = parser.parse_args()
 
-isNew         = args.new
-configSet     = args.config
+isNew         = args.config is not None
+configSet     = args.config or "coding"   # fallback - genCC gets valid value
 ccNum         = args.cc
 isSummarize   = args.summarize
 isClassify    = args.classify
