@@ -476,7 +476,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
               continue
             strayItems.append(pthItem.name + "/")
           elif pthItem.is_file():
-            if pthItem.name in ["set.cfg", ".cache.cfg", "to-jpg.py", "to-jpg-with-size.py"]:
+            if pthItem.name in ["set.cfg", ".cache.cfg"]:
               continue
             if pthItem.suffix.lower() in [".png", ".jpg", ".jpeg"]:
               continue
@@ -526,6 +526,11 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
                   print(f"\t  {tp[0]:10} skipping {pthF.relative_to(dirContext)}")
                   continue
               if "extracted_images" in str(pthF):
+                  print(f"\t  {tp[0]:10} skipping {pthF.relative_to(dirContext)}")
+                  continue
+
+              # skipping local image helper scripts
+              if pthF.name in ["to-jpg.py", "to-jpg-with-size.py"]:
                   print(f"\t  {tp[0]:10} skipping {pthF.relative_to(dirContext)}")
                   continue
 
@@ -723,8 +728,15 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
   tCli = time.perf_counter()
   print("\tcreating client...", end=" ")
   client = genai.Client(
-      vertexai=True,
+      # Vertex AI in Express mode - GCP invoicing
+      # `interaction_id` TTL only 7 days for EU data protection
+      enterprise=True,
       api_key=os.environ.get("GOOGLE_CLOUD_API_KEY"),
+
+
+      # AI Studio Paid Tier with `GEMINI_API_KEY` without `enterprise=True`)
+      #    55 days TTL
+
   )
   print(f"done ({time.perf_counter() - tCli:.2f}s)")
 
@@ -953,13 +965,13 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
       if prevInteractionId is not None:
           reqKwargs["previous_interaction_id"] = prevInteractionId
 
-      interaction   = client.interactions.create(**reqKwargs)
-      interactionId = getattr(interaction, "id", None)
-      usg           = getattr(interaction, "usage", None)
+      intrAct       = client.interactions.create(**reqKwargs)
+      interactionId = getattr(intrAct, "id", None)
+      usg           = getattr(intrAct, "usage", None)
 
-      print(f"\t  [nano_banana] interaction_id={ellipse(interactionId,24)} | status={getattr(interaction, 'status', None)}")
+      print(f"\t  [nano_banana] interaction_id={ellipse(interactionId,24)} | status={getattr(intrAct, 'status', None)}")
 
-      steps = getattr(interaction, "steps", None) or []
+      steps = getattr(intrAct, "steps", None) or []
       for idx1, step in enumerate(steps):
           stepType = getattr(step, "type", "")
 
@@ -1035,7 +1047,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
 
       # falling back to output_image convenience property if steps yielded no image blocks
       if imgIdx == 0:
-          outImgObj = getattr(interaction, "output_image", None)
+          outImgObj = getattr(intrAct, "output_image", None)
           if outImgObj and getattr(outImgObj, "data", None):
               rawData = outImgObj.data
               imgBts  = rawData if isinstance(rawData, bytes) else base64.b64decode(rawData)
@@ -1058,6 +1070,18 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
               imgIdx += 1
 
       print(f"\n\ttiming interaction finished: {time.perf_counter() - tApi:.2f}s (total genCC: {time.perf_counter() - t0:.2f}s)")
+
+      if True:
+        print(f"\t\tdebugging {len(steps)} steps ")
+        for idx1, step in enumerate(steps):
+            stepType = getattr(step, "type", None)
+            print(f"\t\t  step {idx1}: type={stepType}")
+            contents = getattr(step, "content", None)
+            if contents:
+                for idx2, blk in enumerate(contents):
+                    blkType = getattr(blk, "type", None)
+                    print(f"\t\t    block {idx2}: type={blkType}")
+
 
       billing(usg, mdl, cntInpImgs, outImgDims)
 
@@ -1261,7 +1285,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
       f.write(rsp)
 
     blocks = embeddedBlocks(pthMd)
-    print(f" found {len(blocks)} blocks")
+    print(f" found {len(blocks)} embedded blocks")
     if len(blocks)>0:
       blocksStore(blocks, dirChat / f"extracted_blocks_{pthMd.stem}")
 
