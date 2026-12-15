@@ -1071,16 +1071,21 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
 
       print(f"\n\ttiming interaction finished: {time.perf_counter() - tApi:.2f}s (total genCC: {time.perf_counter() - t0:.2f}s)")
 
-      if True:
-        print(f"\t\tdebugging {len(steps)} steps ")
+      if len(steps) != 2:
+        # if different than 2 steps
+        #       step 0: type=thought
+        #       step 1: type=model_output
+        #         block 0: type=image
+        print(f"\tdebugging output - {len(steps)} steps ")
         for idx1, step in enumerate(steps):
             stepType = getattr(step, "type", None)
-            print(f"\t\t  step {idx1}: type={stepType}")
+            print(f"\t  step {idx1}: type={stepType}")
             contents = getattr(step, "content", None)
             if contents:
                 for idx2, blk in enumerate(contents):
                     blkType = getattr(blk, "type", None)
-                    print(f"\t\t    block {idx2}: type={blkType}")
+                    print(f"\t    block {idx2}: type={blkType}")
+        print(f" ")
 
 
       billing(usg, mdl, cntInpImgs, outImgDims)
