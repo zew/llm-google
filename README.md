@@ -45,7 +45,7 @@
 * Everything on _your_ hard disk, everything in _text_ files or images
 
 * Every chat completion gets a subdirectory
-   containing requests and responses - `req-01.md` `rsp-01.md`
+   containing requests, responses, and extracted reasoning - `req-01.md`, `rsp-01.md`, `rsp-01.thoughts.md`
 
 * No "automatic" changes to your texts or code
     * Code blocks from responses are extracted to `./extracted_blocks_*`
@@ -54,6 +54,8 @@
 
 * Specify variance / temperature and thinking level
     * Want majority consensus - or want minority voices
+    * Optional higher thinking level for Turn 1 (`thinking_level_first`), lower default for Turn 2+
+    * Per-turn YAML frontmatter overrides in `req-XX.md`
 
 * See token usage, cost breakdown and processing time
 
@@ -105,7 +107,7 @@ Outputs are saved into `./extracted_images/` with extensions derived from the AP
 
 * `image_background`: Output background — `AUTO` (model decides), `TRANSPARENT` (RGBA PNG cutout; requires `image/png`), or `OPAQUE`.
 
-* `thinking_level`: `"MINIMAL"`, `"MEDIUM"` (default), or `"HIGH"`.
+* `thinking_level`: `"MINIMAL"`, `"MEDIUM"` (default), or `"HIGH"` (optional `thinking_level_first` for Turn 1).
 
 * `max_upload_kb`: Increased (e.g. `2048` = 2 MB) in image profiles to allow multi-photo reference uploads.
 
@@ -171,6 +173,7 @@ To introduce new reference images on Turn 2+ (e.g. a specific background, commun
         req-03/         # uploaded ONLY with req-03.md
     req-01.md
     rsp-01.md
+    rsp-01.thoughts.md
     req-02.md
 ```
 
@@ -184,6 +187,7 @@ By default, `req-03.md` chains onto `rsp-02.md`. To start a fresh scene from the
 ```markdown
 ---
 parent: rsp-01.md
+thinking_level: HIGH
 ---
 Place the character from Turn 1 in the forest shown in `turns/req-03/forest.jpg`.
 ```
@@ -213,7 +217,8 @@ higher for image profiles; exits if exceeded).
     * All files in `chat dir` and subtree
 
 Code blocks in responses are automatically extracted into `./extracted_blocks_<rsp-stem>/`.  
-Generated images are saved into `./extracted_images/`.
+Generated images are saved into `./extracted_images/`.  
+Model reasoning summaries (when returned) are saved into `rsp-XX.thoughts.md` and excluded from subsequent chat history.
 
 
 
@@ -236,26 +241,47 @@ Global defaults are defined in `../llm-chats/configs/_default.json` (seeded from
 
 ```json
 {
-    "model":            "gemini-4-neon",
-    "thinking_level":   "MEDIUM",
-    "temperature":      0.05,
-    "response_format":  "text/plain",
-    "grounding":        false,
-    "use_url_context":  false,
-    "use_full_context": false,
-    "is_nano_banana":   false,
-    "top_p":            0.95,
-    "top_k":            1
+    "model":                "gemini-4-neon",
+    "thinking_level_first": "HIGH",
+    "thinking_level":       "MEDIUM",
+    "temperature":          0.05,
+    "response_format":      "text/plain",
+    "grounding":            false,
+    "use_url_context":      false,
+    "use_full_context":     false,
+    "is_nano_banana":       false,
+    "top_p":                0.95,
+    "top_k":                1
 }
 ```
 
 Note 1: `is_nano_banana` is for image creation tasks.
 
-Note 2: top_p and top_k seem to be obsolete.
+Note 2: `thinking_level_first` is optional; when set, it applies to Turn 1 (`req-01.md`) while `thinking_level` is used for Turn 2+.
+
+Note 3: top_p and top_k seem to be obsolete.
 
 Each chat directory stores its active profile name in `set.cfg`.  
 
 Grounding and full-context can also be activated per request via command line parameters. See below.
+
+
+### Per-turn overrides (YAML frontmatter)
+
+Any `req-XX.md` (both text chats and Nano Banana) can start with an optional YAML frontmatter block to override turn-specific parameters without modifying the JSON profile:
+
+```markdown
+---
+thinking_level: HIGH
+model: gemini-4-carbon
+temperature: 0.2
+grounding: true
+use_url_context: false
+---
+Your prompt starts here.
+```
+
+Allowed keys: `thinking_level`, `temperature`, `model`, `grounding`, `use_url_context` (plus `parent` and `parent_interaction_id` for Nano Banana). Frontmatter blocks are stripped automatically from both the active prompt and all historical `req-XX.md` files when building chat history.
 
 
 
