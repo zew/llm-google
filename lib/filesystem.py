@@ -129,6 +129,9 @@ def recentMdFiles(inpDir, ccNum=None):
         mdFiles = []
         for idx1, child in enumerate(pthHighestDir.iterdir()):
             if child.is_file() and child.suffix == ".md":
+                # skipping separate thought sidecar files
+                if child.name.endswith(".thoughts.md"):
+                    continue
                 # only request and response files
                 if child.name.startswith("req") or child.name.startswith("rsp"):
                     mdFiles.append(child)
@@ -154,5 +157,3 @@ def recentMdFiles(inpDir, ccNum=None):
     else:
         print("No directories found in", inpDir)
         return None, [], None, None
-
-

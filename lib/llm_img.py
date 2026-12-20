@@ -128,25 +128,6 @@ def parseInteractionId(pth: Path):
         return None
 
 
-def parseReqFrontmatter(txt):
-
-    # extracting optional yaml frontmatter overrides and stripping block from prompt text
-    meta = {}
-    fmMatch = re.match(r"^---[ \t]*\r?\n(.*?)\r?\n---[ \t]*(?:\r?\n|$)", txt, re.DOTALL)
-    if not fmMatch:
-        return meta, txt
-
-    fmBody = fmMatch.group(1)
-    cleanTxt = txt[fmMatch.end():].strip()
-
-    for idx1, key in enumerate(["parent", "parent_interaction_id"]):
-        m = re.search(rf"^{key}:\s*[\"']?([^\s\"']+)[\"']?\s*$", fmBody, re.MULTILINE)
-        if m:
-            meta[key] = m.group(1).strip()
-
-    return meta, cleanTxt
-
-
 def collectImgFiles(dirScan: Path, dirChat: Path, imgSize, excludeDirs=None):
 
     # collecting image files recursively and pairing [filename]-mask.png
@@ -335,8 +316,8 @@ def buildNbInput(txt, filesToProcess, dirChat: Path):
 
 
 def formatNbRspMd(
-        interactionId, mdl, imgSize, imgAspectRatio, 
-        thinkingLvl, savedImgRels, nbTextBuf, thoughtBuf, 
+        interactionId, mdl, imgSize, imgAspectRatio,
+        thinkingLvl, savedImgRels, nbTextBuf,
         usg, groundingUrls, prevInteractionId=None,
     ):
 
@@ -358,9 +339,9 @@ def formatNbRspMd(
 
     if len(savedImgRels) > 0:
         for idx1, imgEntry in enumerate(savedImgRels):
-            pthRel = imgEntry[0]
-            dimStr = imgEntry[1]
-            mimeTp = imgEntry[2]
+            pthRel   = imgEntry[0]
+            dimStr   = imgEntry[1]
+            mimeTp   = imgEntry[2]
             relPosix = pthRel.as_posix()
             lines.append(f"![{pthRel.name}]({relPosix})")
             lines.append(f"- file: `{relPosix}` (`{dimStr}`, `{mimeTp}`)")
@@ -374,12 +355,12 @@ def formatNbRspMd(
     if usg is not None:
         lines.append("## Usage Metadata")
         usgFields = [
-            ("total_input_tokens",    "prompt_token_count",     "input_tokens"),
-            ("total_thought_tokens",  "thoughts_token_count",   "thought_tokens"),
-            ("total_output_tokens",   "candidates_token_count", "output_tokens"),
-            ("total_cached_tokens",   "cached_content_token_count", "cached_tokens"),
+            ("total_input_tokens",    "prompt_token_count",          "input_tokens"),
+            ("total_thought_tokens",  "thoughts_token_count",        "thought_tokens"),
+            ("total_output_tokens",   "candidates_token_count",      "output_tokens"),
+            ("total_cached_tokens",   "cached_content_token_count",  "cached_tokens"),
             ("total_tool_use_tokens", "tool_use_prompt_token_count", "tool_use_tokens"),
-            ("total_tokens",          "total_token_count",      "total_tokens"),
+            ("total_tokens",          "total_token_count",           "total_tokens"),
         ]
         for idx1, row in enumerate(usgFields):
             val = getattr(usg, row[0], None)
@@ -393,15 +374,6 @@ def formatNbRspMd(
         lines.append("## Grounding Sources")
         for idx1, gUrl in enumerate(groundingUrls):
             lines.append(f"\t{idx1}: {gUrl}")
-        lines.append("")
-
-    if len(thoughtBuf) > 0:
-        lines.append("## Thoughts")
-        lines.append("<details>")
-        lines.append("<summary>thought summary</summary>")
-        lines.append("")
-        lines.append("\n\n".join(thoughtBuf))
-        lines.append("</details>")
         lines.append("")
 
     return "\n".join(lines)

@@ -1,5 +1,6 @@
 {
     "model":            "gemini-4-neon",
+    "thinking_level_first":   "HIGH",
     "thinking_level":   "MEDIUM",
     "temperature":      0.05,
     "response_format":  "text/plain",

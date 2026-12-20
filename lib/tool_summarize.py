@@ -10,6 +10,7 @@ import textwrap
 
 from   lib.util import stackTrace
 from   lib.filesystem import dirCurrent
+from   lib.llm_ctx import parseReqFrontmatter
 
 
 
@@ -132,6 +133,9 @@ def createSummaries():
         mdFiles = []
         for idx2, child in enumerate(chatDir.iterdir()):
             if child.is_file() and child.suffix == ".md":
+                # skipping separate thought sidecar files
+                if child.name.endswith(".thoughts.md"):
+                    continue
                 mdFiles.append(child)
 
         def numericKey(pth):
@@ -149,6 +153,9 @@ def createSummaries():
         chatContent = []
         for idx3, mdFile in enumerate(mdFiles):
             txt = mdFile.read_text(encoding="utf-8").strip()
+            # stripping yaml frontmatter from request files before summarizing
+            if mdFile.name.startswith("req"):
+                _, txt = parseReqFrontmatter(txt)
             if txt != "":
                 chatContent.append(f"--- {mdFile.name} ---\n{txt}")
 
@@ -229,7 +236,4 @@ def createSummaries():
         except Exception as exc:
             stackTrace(exc)
             print(f"failed to save summary or rename directory for {chatNum:02d}")
-
-
-
 
