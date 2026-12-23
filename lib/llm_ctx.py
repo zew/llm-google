@@ -5,7 +5,7 @@ from   pathlib import Path
 from   markitdown import MarkItDown
 
 from   lib.util       import stackTrace
-from   lib.filesystem import dirArchive
+from   lib.filesystem import dirArchive, chaffDirName
 from   lib.llm_img    import collectImgFiles
 
 
@@ -72,9 +72,9 @@ def loadArchiveContext(configSet):
                 # skipping direct children files (summaries), only processing directories
                 if not childDir.is_dir():
                     continue
-
-                mds     = []
-                mdFiles = list(childDir.glob("*.md"))
+                # skipping chaff subfolder containing non-pinned chats
+                if childDir.name == chaffDirName:
+                    continue
 
                 def numericKey(pth):
                     # extracting numeric sequence with optional hyphens and leading zeros

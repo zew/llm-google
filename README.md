@@ -82,6 +82,8 @@
 * Summary of chat completion in directory name
 
 * Sorting by config
+    * Append `--pin` to a chat directory name in `current/` to keep it in `archive/<config>/` (included in `--full-context`)
+    * Non-pinned chats are archived into `archive/<config>/chaff/` (ignored by `--full-context`)
 
 
 
@@ -231,6 +233,8 @@ Data directories live _outside_ _this_ git repository in `../llm-chats/` and are
     configs/          # _default.json + per-topic config and system prompt
     current/          # active chat directories (01/, 02/, ...)
     archive/          # older  chats grouped by config name
+        <config>/     # pinned high-value chats (loaded by --full-context)
+            chaff/    # non-pinned chats (ignored by --full-context)
     cloud/            # downloaded Vertex AI Studio buckets
 ```
 
@@ -319,7 +323,7 @@ python app.py --config=cartoon-heads  --cc=13
 # enable "grounding" of results with google search
 python app.py --config=coding  --grounding
 
-# include all archived markdown files from ../llm-chats/archive/<config> for a wide discussion
+# include archived markdown files from ../llm-chats/archive/<config> (excluding chaff/) for a wide discussion
 python app.py --config=family --full-context
 
 # create summary in directory name - and markdown files in ../llm-chats/current
@@ -330,6 +334,8 @@ python app.py --summarize
 # ======================
 
 # move older chats (keeping 2 newest) into ../llm-chats/archive/<config>
+# directories ending with --pin move to archive/<config>/ (suffix stripped);
+# all other directories move to archive/<config>/chaff/
 python app.py --classify
 
 

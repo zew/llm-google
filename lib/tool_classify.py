@@ -4,7 +4,7 @@ import re
 from   pathlib import Path
 
 from   lib.util import stackTrace
-from   lib.filesystem import dirCurrent, dirArchive
+from   lib.filesystem import dirCurrent, dirArchive, pinSuffix, chaffDirName
 
 chatsRetainInRoot = 2
 
@@ -54,15 +54,22 @@ def classify():
                         readVal = cfgPath.read_text(encoding="utf-8").strip()
                         if readVal != "":
                             configVal = readVal
-                    
-                    targetDir = archiveDir / configVal
+
+                    # routing pinned chats to config root and non-pinned chats to chaff subfolder
+                    if chatDir.name.endswith(pinSuffix):
+                        destName  = chatDir.name[:-len(pinSuffix)]
+                        targetDir = archiveDir / configVal
+                    else:
+                        destName  = chatDir.name
+                        targetDir = archiveDir / configVal / chaffDirName
+
                     targetDir.mkdir(parents=True, exist_ok=True)
                     
-                    destPath = targetDir / chatDir.name
+                    destPath = targetDir / destName
                     shutil.move(str(chatDir), str(destPath))
-                    print(f"moved {chatDir.name} to {targetDir}")
+                    print(f"moved {chatDir.name} to {destPath}")
                     
-                    match = re.match(r"^(\d+)", chatDir.name)
+                    match = re.match(r"^(\d+)", destName)
                     if match:
                         chatNumStr = match.group(1)
                         for idx3, mdFile in enumerate(inpDir.glob(f"{chatNumStr}-*.md")):
@@ -83,6 +90,10 @@ def classify():
         for idx4, child in enumerate(archiveDir.iterdir()):
             if child.is_dir() and not re.match(r"^\d+$", child.name):
                 dirsToCheck.append(child)
+                # scanning chaff subfolder for numeric-only archived directories
+                chaffDir = child / chaffDirName
+                if chaffDir.exists() and chaffDir.is_dir():
+                    dirsToCheck.append(chaffDir)
                 
         for idx5, currentDir in enumerate(dirsToCheck):
             for idx6, childDir in enumerate(currentDir.iterdir()):

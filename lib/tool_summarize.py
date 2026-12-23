@@ -9,7 +9,7 @@ from   google.genai import types
 import textwrap
 
 from   lib.util import stackTrace
-from   lib.filesystem import dirCurrent
+from   lib.filesystem import dirCurrent, pinSuffix
 from   lib.llm_ctx import parseReqFrontmatter
 
 
@@ -117,10 +117,13 @@ def createSummaries():
         existing = list(inpDir.glob(f"{chatNum:02d}-*.md"))
         if len(existing) > 0:
             print(f"\t  summary already exists for {chatNum:02d}, skipping.")
-            if chatDir.name == f"{chatNum:02d}":
+            isPinned = chatDir.name.endswith(pinSuffix)
+            baseName = chatDir.name[:-len(pinSuffix)] if isPinned else chatDir.name
+            if baseName == f"{chatNum:02d}":
                 try:
                     slug = existing[0].stem.split("-", 1)[1] if "-" in existing[0].stem else "summary"
-                    newDirName = f"{chatNum:02d}-{slug}"
+                    # preserving pin suffix when renaming summarized directory
+                    newDirName = f"{chatNum:02d}-{slug}{pinSuffix}" if isPinned else f"{chatNum:02d}-{slug}"
                     newDirPath = inpDir / newDirName
                     chatDir.rename(newDirPath)
                     print(f"\t  renamed directory to {newDirName}")
@@ -128,7 +131,6 @@ def createSummaries():
                     stackTrace(exc)
                     print(f"failed to rename existing directory {chatDir.name}")
             continue
-
 
         mdFiles = []
         for idx2, child in enumerate(chatDir.iterdir()):
@@ -229,7 +231,9 @@ def createSummaries():
             summaryFilePath.write_text(rspText, encoding="utf-8")
             print(f"saved summary to {summaryFilePath}")
             
-            newDirName = f"{chatNum:02d}-{slug}"
+            # preserving pin suffix when renaming summarized directory
+            isPinned = chatDir.name.endswith(pinSuffix)
+            newDirName = f"{chatNum:02d}-{slug}{pinSuffix}" if isPinned else f"{chatNum:02d}-{slug}"
             newDirPath = inpDir / newDirName
             chatDir.rename(newDirPath)
             print(f"renamed directory to {newDirName}")
