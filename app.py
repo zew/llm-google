@@ -26,11 +26,13 @@ parser.add_argument("-c", "--config",   nargs="?", default=None, const="coding",
 parser.add_argument("--cc",             type=int,  default=None, help="number of chat completion, default is highest")
 parser.add_argument("--summarize",      action="store_true")
 parser.add_argument("--classify",       action="store_true")
+parser.add_argument("--pin",            choices=["ignore", "include", "withdraw"], default="ignore", help="handling pinned directories during --classify")
 parser.add_argument("--full-context",   action="store_true")
 parser.add_argument("--grounding",      action="store_true", default=False)
 parser.add_argument("--cloud_download", type=str, help="Google Cloud Bucket name - containing Vertex AI Studio")
 parser.add_argument("--cloud_process",  type=str, help="Google Cloud Bucket name")
 parser.add_argument("--unpack",         action="store_true", help="Unpack downloaded JSON chats into markdown files")
+parser.add_argument("--check",          action="store_true", default=False, help="checking chat directories for dupes and duds")
 args = parser.parse_args()
 
 isNew         = args.config is not None
@@ -38,6 +40,8 @@ configSet     = args.config or "coding"   # fallback - genCC gets valid value
 ccNum         = args.cc
 isSummarize   = args.summarize
 isClassify    = args.classify
+pinMode       = args.pin
+isCheck       = args.check
 isFullCtx     = args.full_context
 isGrounding   = args.grounding
 googleBucket1 = args.cloud_download
@@ -72,9 +76,21 @@ if googleBucketUnpack:
     sys.exit(0)
 
 
+# preventing accidental llm call when passing --pin without --classify
+if pinMode != "ignore" and not isClassify:
+    print("parameter --pin requires --classify")
+    sys.exit(-1)
+
+
 if isClassify:
     from lib.tool_classify import classify
-    classify()
+    classify(pinMode)
+    sys.exit(0)
+
+
+if isCheck:
+    from lib.tool_check import checkChats
+    checkChats()
     sys.exit(0)
 
 

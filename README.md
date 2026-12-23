@@ -334,10 +334,15 @@ python app.py --summarize
 # ======================
 
 # move older chats (keeping 2 newest) into ../llm-chats/archive/<config>
-# directories ending with --pin move to archive/<config>/ (suffix stripped);
-# all other directories move to archive/<config>/chaff/
+# --pin=ignore   (default) keeps --pin directories in current/
+# --pin=include  also moves --pin directories to archive/<config>/ (suffix stripped)
+# --pin=withdraw moves previously archived pinned directories back to current/ (restores --pin)
 python app.py --classify
+python app.py --classify --pin=include
+python app.py --classify --pin=withdraw
 
+# inspect all chat directories for missing set.cfg/req-01.md/rsp-01.md and identical/prefix-matching turns
+python app.py --check
 
 ```
 

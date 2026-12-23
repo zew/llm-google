@@ -8,9 +8,92 @@ from   lib.filesystem import dirCurrent, dirArchive, pinSuffix, chaffDirName
 
 chatsRetainInRoot = 2
 
-def classify():
+
+def withdrawPinned(inpDir: Path, archiveDir: Path):
+    if not archiveDir.exists():
+        print(f"archive directory {archiveDir} does not exist")
+        return
+
+    inpDir.mkdir(parents=True, exist_ok=True)
+
+    # tracking existing numeric prefixes in current to warn on collisions
+    existingNums = {}
+    for idx1, curChild in enumerate(inpDir.iterdir()):
+        if not curChild.is_dir():
+            continue
+        match = re.match(r"^(\d+)", curChild.name)
+        if match:
+            existingNums[int(match.group(1))] = curChild.name
+
+    cntMoved = 0
+
+    for idx1, cfgDir in enumerate(sorted(archiveDir.iterdir())):
+        # skipping non-config entries
+        if not cfgDir.is_dir() or re.match(r"^\d+$", cfgDir.name):
+            continue
+
+        cfgChildren = sorted(cfgDir.iterdir())
+        for idx2, childDir in enumerate(cfgChildren):
+            if not childDir.is_dir():
+                continue
+            # skipping chaff subfolder holding non-pinned chats
+            if childDir.name == chaffDirName:
+                continue
+
+            match = re.match(r"^(\d+)", childDir.name)
+            if not match:
+                continue
+
+            chatNumStr = match.group(1)
+            chatNum    = int(chatNumStr)
+
+            # restoring pin suffix on withdrawn directory
+            if childDir.name.endswith(pinSuffix):
+                destName = childDir.name
+            else:
+                destName = f"{childDir.name}{pinSuffix}"
+
+            destPath = inpDir / destName
+            if destPath.exists():
+                print(f"skipping withdraw of {childDir}: target {destPath} already exists")
+                continue
+
+            if chatNum in existingNums:
+                print(f"[warn] numeric prefix {chatNumStr} already present in {inpDir} ({existingNums[chatNum]})")
+
+            try:
+                shutil.move(str(childDir), str(destPath))
+                cntMoved += 1
+                existingNums[chatNum] = destName
+                print(f"withdrew {childDir} to {destPath}")
+
+                # moving matching summary markdown files back alongside chat directory
+                for idx3, mdFile in enumerate(cfgDir.glob(f"{chatNumStr}-*.md")):
+                    try:
+                        mdDestPath = inpDir / mdFile.name
+                        if mdDestPath.exists():
+                            print(f"skipping summary {mdFile.name}: target {mdDestPath} already exists")
+                            continue
+                        shutil.move(str(mdFile), str(mdDestPath))
+                        print(f"withdrew summary {mdFile.name} to {inpDir}")
+                    except Exception as exc:
+                        stackTrace(exc)
+                        print(f"failed to withdraw summary file {mdFile.name} to {inpDir}")
+
+            except Exception as exc:
+                stackTrace(exc)
+                print(f"failed to withdraw directory {childDir} to {destPath}")
+
+    print(f"withdrew {cntMoved} pinned directories to {inpDir}")
+
+
+def classify(pinMode="ignore"):
     inpDir = dirCurrent
     archiveDir = dirArchive
+
+    if pinMode == "withdraw":
+        withdrawPinned(inpDir, archiveDir)
+        return
 
     if inpDir.exists():
         chatDirs = []
@@ -47,6 +130,11 @@ def classify():
 
             for idx2, chatDir in enumerate(dirsToMove):
                 try:
+                    # keeping pinned directories in current unless explicitly included
+                    if pinMode == "ignore" and chatDir.name.endswith(pinSuffix):
+                        print(f"skipping pinned directory {chatDir.name}")
+                        continue
+
                     cfgPath = chatDir / "set.cfg"
                     configVal = "coding"
                     
@@ -66,6 +154,10 @@ def classify():
                     targetDir.mkdir(parents=True, exist_ok=True)
                     
                     destPath = targetDir / destName
+                    if destPath.exists():
+                        print(f"skipping {chatDir.name}: target {destPath} already exists")
+                        continue
+
                     shutil.move(str(chatDir), str(destPath))
                     print(f"moved {chatDir.name} to {destPath}")
                     
@@ -113,4 +205,3 @@ def classify():
                         except Exception as exc:
                             stackTrace(exc)
                             print(f"failed to rename archived directory {childDir.name}")
-
