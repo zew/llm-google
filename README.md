@@ -341,7 +341,7 @@ python app.py --classify
 python app.py --classify --pin=include
 python app.py --classify --pin=withdraw
 
-# inspect all chat directories for missing set.cfg/req-01.md/rsp-01.md and identical/prefix-matching turns
+# inspect chat directories for missing set.cfg/req-01.md/rsp-01.md and identical/prefix-matching turns
 python app.py --check
 
 ```
