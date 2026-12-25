@@ -98,15 +98,19 @@ def recentMdFiles(inpDir, ccNum=None):
     pthHighestDir = None
 
     if ccNum is not None:
-        prefix = f"{ccNum:02d}"
+        # matching leading digits numerically to handle 2-digit and 3-digit padded directories
         for idx1, child in enumerate(inpDir.iterdir()):
-            if child.is_dir() and child.name.startswith(prefix):
+            if not child.is_dir():
+                continue
+            match = re.match(r"^(\d+)", child.name)
+            if match and int(match.group(1)) == ccNum:
                 pthHighestDir = child
                 break
                 
         if pthHighestDir is None:
-            print(f"Directory starting with {prefix} does not exist.")
+            print(f"Directory for chat number {ccNum} does not exist.")
             return None, [], None, None
+
     else:
         for idx1, child in enumerate(inpDir.iterdir()):
             if not child.is_dir():

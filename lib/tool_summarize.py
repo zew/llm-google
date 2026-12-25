@@ -114,16 +114,19 @@ def createSummaries():
             continue
 
 
-        existing = list(inpDir.glob(f"{chatNum:02d}-*.md"))
+        chatNumStr = f"{chatNum:03d}"
+        existing = list(inpDir.glob(f"{chatNumStr}-*.md"))
+        if len(existing) == 0:
+            existing = list(inpDir.glob(f"{chatNum:02d}-*.md"))
         if len(existing) > 0:
-            print(f"\t  summary already exists for {chatNum:02d}, skipping.")
+            print(f"\t  summary already exists for {chatNumStr}, skipping.")
             isPinned = chatDir.name.endswith(pinSuffix)
             baseName = chatDir.name[:-len(pinSuffix)] if isPinned else chatDir.name
-            if baseName == f"{chatNum:02d}":
+            if baseName in [chatNumStr, f"{chatNum:02d}"]:
                 try:
                     slug = existing[0].stem.split("-", 1)[1] if "-" in existing[0].stem else "summary"
                     # preserving pin suffix when renaming summarized directory
-                    newDirName = f"{chatNum:02d}-{slug}{pinSuffix}" if isPinned else f"{chatNum:02d}-{slug}"
+                    newDirName = f"{chatNumStr}-{slug}{pinSuffix}" if isPinned else f"{chatNumStr}-{slug}"
                     newDirPath = inpDir / newDirName
                     chatDir.rename(newDirPath)
                     print(f"\t  renamed directory to {newDirName}")
@@ -224,7 +227,7 @@ def createSummaries():
         if slug == "":
             slug = "summary"
 
-        summaryFileName = f"{chatNum:02d}-{slug}.md"
+        summaryFileName = f"{chatNum:03d}-{slug}.md"
         summaryFilePath = inpDir / summaryFileName
 
         try:
@@ -233,11 +236,10 @@ def createSummaries():
             
             # preserving pin suffix when renaming summarized directory
             isPinned = chatDir.name.endswith(pinSuffix)
-            newDirName = f"{chatNum:02d}-{slug}{pinSuffix}" if isPinned else f"{chatNum:02d}-{slug}"
+            newDirName = f"{chatNum:03d}-{slug}{pinSuffix}" if isPinned else f"{chatNum:03d}-{slug}"
             newDirPath = inpDir / newDirName
             chatDir.rename(newDirPath)
             print(f"renamed directory to {newDirName}")
         except Exception as exc:
             stackTrace(exc)
-            print(f"failed to save summary or rename directory for {chatNum:02d}")
-
+            print(f"failed to save summary or rename directory for {chatNum:03d}")

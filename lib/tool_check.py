@@ -51,6 +51,71 @@ def collectChatDirs():
     return found
 
 
+def padChatDirs(allDirs: list):
+    # padding numeric prefixes below 3 digits with leading zeroes directly on disk
+    updatedDirs   = []
+    cntRenamedDir = 0
+    cntRenamedMd  = 0
+
+    for idx1, pth in enumerate(allDirs):
+        match = re.match(r"^(\d+)(.*)$", pth.name)
+        if not match:
+            updatedDirs.append(pth)
+            continue
+
+        numStr = match.group(1)
+        rest   = match.group(2)
+
+        if len(numStr) >= 3:
+            updatedDirs.append(pth)
+            continue
+
+        paddedStr = f"{int(numStr):03d}"
+        newName   = f"{paddedStr}{rest}"
+        newPth    = pth.parent / newName
+
+        if newPth.exists():
+            print(f"[pad] skipping {pth}: target {newPth} already exists")
+            updatedDirs.append(pth)
+            continue
+
+        try:
+            pth.rename(newPth)
+            cntRenamedDir += 1
+            print(f"[pad] renamed dir {pth.name} -> {newName} ({pth.parent})")
+            updatedDirs.append(newPth)
+
+            # padding matching sibling summary markdown files in same parent directory
+            for idx2, mdFile in enumerate(pth.parent.glob(f"{numStr}-*.md")):
+                mdRest   = mdFile.name[len(numStr):]
+                newMdPth = pth.parent / f"{paddedStr}{mdRest}"
+                if newMdPth.exists():
+                    print(f"[pad] skipping summary {mdFile.name}: target {newMdPth.name} already exists")
+                    continue
+                try:
+                    mdFile.rename(newMdPth)
+                    cntRenamedMd += 1
+                    print(f"[pad] renamed summary {mdFile.name} -> {newMdPth.name}")
+                except Exception as exc:
+                    stackTrace(exc)
+                    print(f"[pad] failed renaming summary {mdFile}")
+        except Exception as exc:
+            stackTrace(exc)
+            print(f"[pad] failed renaming dir {pth} -> {newPth}")
+            updatedDirs.append(pth)
+
+    def sortKey(pth):
+        try:
+            return str(pth.relative_to(dirData))
+        except Exception as exc:
+            stackTrace(exc)
+            print(f"[tool_check] failed resolving relative path for {pth}")
+            return str(pth)
+
+    updatedDirs.sort(key=sortKey)
+    return updatedDirs, cntRenamedDir, cntRenamedMd
+
+
 def hashNormalized(txt: str):
     # normalizing line endings and outer whitespace before hashing
     norm = txt.replace("\r\n", "\n").strip()
@@ -68,10 +133,8 @@ def inspectChatDir(pth: Path):
         relStr = str(pth)
 
     missing = []
-    reqNames = ["set.cfg", "req-01.md", "rsp-01.md"]
-    for idx1, fn in enumerate(reqNames):
-        if not (pth / fn).is_file():
-            missing.append(fn)
+    if not (pth / "set.cfg").is_file():
+        missing.append("set.cfg")
 
     # mapping turn number -> [reqHash, rspHash] (None=missing, ""=empty, hex=content)
     turnsRaw = {}
@@ -110,6 +173,14 @@ def inspectChatDir(pth: Path):
     except Exception as exc:
         stackTrace(exc)
         print(f"[tool_check] failed scanning {pth}")
+
+    # checking turn 1 presence across both req-01.md and legacy req1.md naming conventions
+    hasReq1 = (1 in turnsRaw and turnsRaw[1][0] is not None)
+    hasRsp1 = (1 in turnsRaw and turnsRaw[1][1] is not None)
+    if not hasReq1:
+        missing.append("req-01.md")
+    if not hasRsp1:
+        missing.append("rsp-01.md")
 
     turnNums      = sorted(turnsRaw.keys())
     turns         = {}
@@ -170,7 +241,8 @@ def formatGroupLabel(grp: list):
 
 
 def checkChats():
-    allDirs  = collectChatDirs()
+    allDirs = collectChatDirs()
+    allDirs, cntRenamedDir, cntRenamedMd = padChatDirs(allDirs)
     cntTotal = len(allDirs)
 
     print(f"[check] scanning {cntTotal} chat directories...")
@@ -328,6 +400,7 @@ def checkChats():
 
     print(
         f"\n[check] summary: {cntTotal} dirs | "
+        f"{cntRenamedDir} padded dirs ({cntRenamedMd} summaries) | "
         f"{len(missingRecs)} missing required files | "
         f"{len(fullIdenticalGroups)} identical groups | "
         f"{len(partialMatches)} partial matches"
