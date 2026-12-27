@@ -1,5 +1,6 @@
 import re
 import sys
+import yaml
 from   pathlib import Path
 
 from   markitdown import MarkItDown
@@ -9,10 +10,28 @@ from   lib.filesystem import dirArchive, chaffDirName
 from   lib.llm_img    import collectImgFiles
 
 
+class Yaml12Loader(yaml.SafeLoader):
+    pass
+
+# overriding yaml 1.1 int resolver so unquoted ratios like 1:1 stay strings
+rxYamlInt = re.compile(r"^(?:[-+]?(?:0|[1-9][0-9]*)|0o[0-7]+|0x[0-9a-fA-F]+)$")
+for idx1, ch in enumerate(list(Yaml12Loader.yaml_implicit_resolvers.keys())):
+    newRules = []
+    for idx2, rule in enumerate(Yaml12Loader.yaml_implicit_resolvers[ch]):
+        tag, rx = rule
+        if tag == "tag:yaml.org,2002:int":
+            newRules.append((tag, rxYamlInt))
+        else:
+            newRules.append((tag, rx))
+    Yaml12Loader.yaml_implicit_resolvers[ch] = newRules
+
+
+
 def parseReqFrontmatter(txt):
 
-    # extracting allowlisted yaml frontmatter overrides and stripping block from prompt text
+    # parsing yaml frontmatter overrides and stripping block from prompt text
     meta    = {}
+    txt     = txt.lstrip("\ufeff")
     fmMatch = re.match(r"^---[ \t]*\r?\n(.*?)\r?\n---[ \t]*(?:\r?\n|$)", txt, re.DOTALL)
     if not fmMatch:
         return meta, txt
@@ -20,44 +39,18 @@ def parseReqFrontmatter(txt):
     fmBody   = fmMatch.group(1)
     cleanTxt = txt[fmMatch.end():].strip()
 
-    allowStr   = {"thinking_level", "model", "parent", "parent_interaction_id"}
-    allowFloat = {"temperature"}
-    allowBool  = {"grounding", "use_url_context"}
+    try:
+        parsed = yaml.load(fmBody, Loader=Yaml12Loader)
+    except Exception as exc:
+        stackTrace(exc)
+        print("[llm_ctx] failed to parse yaml frontmatter")
+        sys.exit(-1)
 
-    for idx1, ln in enumerate(fmBody.splitlines()):
-        stripped = ln.strip()
-        if not stripped or stripped.startswith("#"):
-            continue
-        m = re.match(r"^([a-zA-Z0-9_]+)\s*:\s*(.+?)\s*$", stripped)
-        if not m:
-            continue
-
-        key = m.group(1).strip()
-        raw = m.group(2).strip()
-
-        # stripping optional inline comment and surrounding quotes
-        if "#" in raw and not (raw.startswith('"') or raw.startswith("'")):
-            raw = raw.split("#", 1)[0].strip()
-        raw = raw.strip("\"'")
-
-        if key in allowStr:
-            meta[key] = raw
-        elif key in allowFloat:
-            try:
-                meta[key] = float(raw)
-            except Exception as exc:
-                stackTrace(exc)
-                print(f"[llm_ctx] invalid float for frontmatter key '{key}': {raw}")
-        elif key in allowBool:
-            low = raw.lower()
-            if low in ["true", "1", "yes"]:
-                meta[key] = True
-            elif low in ["false", "0", "no"]:
-                meta[key] = False
-            else:
-                print(f"[llm_ctx] invalid bool for frontmatter key '{key}': {raw}")
+    if isinstance(parsed, dict):
+        meta = parsed
 
     return meta, cleanTxt
+
 
 
 def loadArchiveContext(configSet):

@@ -205,6 +205,16 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
   # merging profile settings over shared defaults
   cfg.update(cfgProf)
 
+  # parsing, validating, and merging per-turn frontmatter overrides from current req-xx.md
+  pthCurReq  = fileSeq[-1]
+  reqMeta, _ = parseReqFrontmatter(pthCurReq.read_text(encoding="utf-8"))
+  extraKeys  = {"parent", "parent_interaction_id"}
+  for idx1, k in enumerate(reqMeta.keys()):
+      if k not in cfg and k not in extraKeys:
+          print(f"key '{k}' is not right (not in loaded config)")
+          sys.exit(-1)
+  cfg.update(reqMeta)
+
 
   isTurn1     = (len(fileSeq) == 1)
   isTurn2Plus = (len(fileSeq) > 1)
@@ -215,7 +225,7 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
   rspFormat     = cfg.get("response_format", rspFormat)
 
   # applying optional turn-1 thinking level override before falling back to turn 2+ default
-  if isTurn1 and cfg.get("thinking_level_first"):
+  if isTurn1 and cfg.get("thinking_level_first") and "thinking_level" not in reqMeta:
       thinkingLvl = cfg.get("thinking_level_first")
   else:
       thinkingLvl = cfg.get("thinking_level", "MEDIUM")
@@ -242,20 +252,6 @@ def genCC(dirChat: Path, fileSeq: list, nextReq, nextRsp, configSet, isFullCtx=F
       useGrounding = True
   if useFullContext:
       isFullCtx    = True
-
-  # parsing per-turn frontmatter overrides from current req-xx.md
-  pthCurReq  = fileSeq[-1]
-  reqMeta, _ = parseReqFrontmatter(pthCurReq.read_text(encoding="utf-8"))
-  if "thinking_level" in reqMeta:
-      thinkingLvl = reqMeta["thinking_level"]
-  if "temperature" in reqMeta:
-      modelTemp = reqMeta["temperature"]
-  if "model" in reqMeta:
-      mdl = reqMeta["model"]
-  if "grounding" in reqMeta:
-      useGrounding = reqMeta["grounding"]
-  if "use_url_context" in reqMeta:
-      useUrlContext = reqMeta["use_url_context"]
 
   if len(reqMeta) > 0:
       print(f"\t  frontmatter        {reqMeta} (from {pthCurReq.name})")

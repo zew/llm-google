@@ -285,7 +285,9 @@ use_url_context: false
 Your prompt starts here.
 ```
 
-Allowed keys: `thinking_level`, `temperature`, `model`, `grounding`, `use_url_context` (plus `parent` and `parent_interaction_id` for Nano Banana). Frontmatter blocks are stripped automatically from both the active prompt and all historical `req-XX.md` files when building chat history.
+Any key present in the loaded JSON config (`_default.json` + `<profile>.json`) can be overridden via YAML frontmatter, plus `parent` and `parent_interaction_id` for Nano Banana. Unknown keys cause an immediate exit. Frontmatter blocks are stripped automatically from both the active prompt and all historical `req-XX.md` files when building chat history.
+
+Allowed keys: `thinking_level`, `temperature`, `model`, `grounding`, `use_url_context`, `max_upload_kb`, `image_size`, `image_aspect_ratio` (alias `aspect_ratio`), `image_background` (alias `background`), `image_svg_layering` (alias `svg_layering`), `image_output_mime_type` (alias `output_mime_type`), plus `parent` and `parent_interaction_id` for Nano Banana. Frontmatter blocks are stripped automatically from both the active prompt and all historical `req-XX.md` files when building chat history.
 
 
 
@@ -362,7 +364,7 @@ uv python update-shell
 
 ```bash
 uv pip install --system --break-system-packages -U google_genai google-cloud-storage 
-uv pip install --system --break-system-packages -U httpx markitdown pymupdf pillow
+uv pip install --system --break-system-packages -U httpx markitdown pymupdf pillow pyyaml
 
 uv pip install --system --break-system-packages -U playwright
 uv run --no-project --with playwright python -m playwright install chromium
