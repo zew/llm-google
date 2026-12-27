@@ -1,9 +1,10 @@
 import hashlib
 import re
+import shutil
 from   pathlib import Path
 
 from   lib.util       import stackTrace
-from   lib.filesystem import dirData, dirCurrent, dirArchive, chaffDirName
+from   lib.filesystem import dirData, dirCurrent, dirArchive, dirOrphans, chaffDirName
 
 
 TURN_FILE_PATTERN = re.compile(r"^(req|rsp)-?(\d+)\.md$", re.IGNORECASE)
@@ -49,6 +50,83 @@ def collectChatDirs():
 
     found.sort(key=sortKey)
     return found
+
+
+def isEmptyDirTree(pth: Path):
+    # verifying subtree holds no files or symlinks
+    try:
+        for idx1, child in enumerate(pth.iterdir()):
+            if child.is_symlink() or not child.is_dir():
+                return False
+            if not isEmptyDirTree(child):
+                return False
+    except Exception as exc:
+        stackTrace(exc)
+        print(f"[orphan] failed scanning subtree {pth}")
+        return False
+
+    return True
+
+
+
+def isOrphanDir(pth: Path):
+    # verifying dir holds only extracted_blocks* subdirs and empty dir trees
+    try:
+        for idx1, child in enumerate(pth.iterdir()):
+            if child.is_symlink() or not child.is_dir():
+                return False
+            if child.name.startswith("extracted_blocks"):
+                continue
+            if not isEmptyDirTree(child):
+                return False
+    except Exception as exc:
+        stackTrace(exc)
+        print(f"[orphan] failed scanning {pth}")
+        return False
+
+    return True
+
+
+def moveOrphanDirs(allDirs: list):
+    # moving orphaned dirs to ../llm-chats/tmp-orphans
+    keptDirs        = []
+    cntMovedOrphans = 0
+
+    for idx1, pth in enumerate(allDirs):
+        if not isOrphanDir(pth):
+            keptDirs.append(pth)
+            continue
+
+        try:
+            relPth = pth.relative_to(dirData)
+        except Exception as exc:
+            stackTrace(exc)
+            print(f"[orphan] failed resolving relative path for {pth}")
+            relPth = Path(pth.name)
+
+        # preserving relative structure under tmp-orphans to prevent name collisions
+        dstPth = dirOrphans / relPth
+        if dstPth.exists():
+            # appending numeric suffix when target already exists in tmp-orphans
+            cntSuffix = 1
+            while True:
+                candPth = dstPth.parent / f"{dstPth.name}_{cntSuffix}"
+                if not candPth.exists():
+                    dstPth = candPth
+                    break
+                cntSuffix += 1
+
+        try:
+            dstPth.parent.mkdir(parents=True, exist_ok=True)
+            shutil.move(str(pth), str(dstPth))
+            cntMovedOrphans += 1
+            print(f"[orphan] moved {pth} -> {dstPth}")
+        except Exception as exc:
+            stackTrace(exc)
+            print(f"[orphan] failed moving {pth} -> {dstPth}")
+            keptDirs.append(pth)
+
+    return keptDirs, cntMovedOrphans
 
 
 def padChatDirs(allDirs: list):
@@ -242,6 +320,8 @@ def formatGroupLabel(grp: list):
 
 def checkChats():
     allDirs = collectChatDirs()
+    # isolating orphaned extracted_blocks-only dirs before padding and scanning
+    allDirs, cntMovedOrphans = moveOrphanDirs(allDirs)
     allDirs, cntRenamedDir, cntRenamedMd = padChatDirs(allDirs)
     cntTotal = len(allDirs)
 
@@ -400,6 +480,7 @@ def checkChats():
 
     print(
         f"\n[check] summary: {cntTotal} dirs | "
+        f"{cntMovedOrphans} orphans moved | "
         f"{cntRenamedDir} padded dirs ({cntRenamedMd} summaries) | "
         f"{len(missingRecs)} missing required files | "
         f"{len(fullIdenticalGroups)} identical groups | "

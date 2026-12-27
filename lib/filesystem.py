@@ -18,6 +18,7 @@ dirArchive       = dirData / "archive"
 dirConfigs       = dirData / "configs"
 dirCloud         = dirData / "cloud"
 dirCloudUnpacked = dirData / "cloud-unpacked"
+dirOrphans       = dirData / "tmp-orphans"
 pinSuffix        = "--pin"
 chaffDirName     = "chaff"
 
