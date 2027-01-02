@@ -1,5 +1,5 @@
-print("clearing terminal")
-print("\033[2J\033[3J\033[H", end="", flush=True)
+# print("clearing terminal")
+# print("\033[2J\033[3J\033[H", end="", flush=True)
 
 import time
 tImports = time.perf_counter()
